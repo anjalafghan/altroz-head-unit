@@ -1,14 +1,25 @@
-# Altroz head unit
+# Altroz head unit: a custom launcher for Android car stereos
 
-A home screen, music player and directions for a cheap Android car head unit, made for one Tata Altroz.
+An open-source home screen (launcher), Spotify music player with live lyrics, and turn-by-turn directions for a cheap Android car head unit. It was made for a Tata Altroz, on a slow YT9260A unit with an AC8227L chip, and replaces the factory home screen.
 
-![Home screen by day](images/home-day.png)
+![Custom Android car head unit launcher with a 3D Tata Altroz, weather, speed and music](images/home-day.png)
 
 | Night, with a turn coming up | Lyrics |
 |---|---|
-| ![Home screen at night](images/home-night.png) | ![Lyrics page](images/lyrics.png) |
+| ![Android car launcher at night with turn-by-turn directions](images/home-night.png) | ![Car music player showing live lyrics](images/lyrics.png) |
 
 **Read this first:** it was built for one car and one unit: a YT9260A with an AC8227L chip, Android 8.1, 2 GB of memory and a 1024×600 screen. It hasn't been tried on any other unit. Expect to change things, and keep a way back to the factory home screen.
+
+## Is this for you?
+
+It may help if you have a slow Android head unit and want:
+
+- a lighter, better-looking launcher than the factory one
+- lyrics and album art while music plays from a phone over Bluetooth
+- to send a place from Google Maps on an iPhone to the car, without CarPlay
+- internet on the head unit through the phone's Bluetooth, instead of Wi-Fi
+
+It doesn't add Apple CarPlay or Android Auto.
 
 ## What it does
 
