@@ -1,0 +1,22 @@
+package com.altroz.nowplaying;
+
+import android.content.*;
+import android.location.Location;
+
+/** Distance and time for the current drive. A stop of half an hour starts a new one. */
+class Trip {
+    private static Location last; private static long saved; static float metres; static long seconds; private static boolean loaded;
+    private static void load(Context c) { if (loaded) return; loaded = true; SharedPreferences p = Prefs.of(c); if (System.currentTimeMillis() - p.getLong("tripAt", 0) < 1800000L) { metres = p.getFloat("tripM", 0); seconds = p.getLong("tripS", 0); if (seconds <= 0 || metres / seconds > 70) { metres = 0; seconds = 0; } } }
+    /** Safe to call from any page. Time spent in another app is bridged with the straight line between two places. */
+    static void at(Context c, Location l) {
+        load(c); if (l.hasAccuracy() && l.getAccuracy() > 60) return;
+        if (last == null) { last = l; return; }
+        long gap = (l.getElapsedRealtimeNanos() - last.getElapsedRealtimeNanos()) / 1000000000L; if (gap < 1) return;
+        if (gap > 1800) { metres = 0; seconds = 0; last = l; return; }
+        float d = last.distanceTo(l); if (d / gap > 70) { last = l; return; } // faster than 250 km/h: the GPS jumped, the car did not
+        boolean driving = l.hasSpeed() ? l.getSpeed() > 1.2f : d > 25; if (gap > 8) driving = d > 60; if (!driving) { if (gap > 8) last = l; return; }
+        metres += d; seconds += gap; last = l; long now = System.currentTimeMillis();
+        if (now - saved > 20000) { saved = now; Prefs.of(c).edit().putFloat("tripM", metres).putLong("tripS", seconds).putLong("tripAt", now).apply(); }
+    }
+    static void begin(Context c) { load(c); }
+}

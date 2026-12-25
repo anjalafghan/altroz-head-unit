@@ -1,0 +1,19 @@
+package com.altroz.link;
+import java.awt.*; import java.awt.geom.*; import java.awt.image.*; import java.io.*; import java.util.*;
+/** Run on the Mac: which way an arrow's picture turns, and downloads made for the car. */
+public class LinkTest {
+    static int ok, bad; static void is(Object a, Object b, String n) { if (Objects.equals(a, b)) ok++; else { bad++; System.out.println("WRONG " + n + ": got " + a + ", wanted " + b); } }
+    static int side(Path2D p, boolean flip, float thick, Color ink, Color back) { BufferedImage i = new BufferedImage(72, 72, BufferedImage.TYPE_INT_ARGB); Graphics2D g = i.createGraphics(); g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON); if (back != null) { g.setColor(back); g.fillRect(0, 0, 72, 72); } g.scale(.72, .72); if (flip) { g.translate(100, 0); g.scale(-1, 1); } g.setColor(ink); g.setStroke(new BasicStroke(thick, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)); g.draw(p); int[] m = Shape.mask(i.getRGB(0, 0, 72, 72, null, 0, 72), 72, 72); return Shape.side(m, 72, 72); }
+    static Path2D path(double... a) { Path2D p = new Path2D.Double(); for (int i = 0; i < a.length; i += 3) if (a[i] == 0) p.moveTo(a[i + 1], a[i + 2]); else p.lineTo(a[i + 1], a[i + 2]); return p; }
+    public static void main(String[] x) throws Exception {
+        Path2D right = path(0, 28, 92, 1, 28, 34, 1, 82, 34, 0, 60, 10, 1, 86, 34, 1, 60, 58), slight = path(0, 34, 92, 1, 34, 55, 1, 72, 14, 0, 44, 12, 1, 74, 12, 1, 74, 42), sharp = path(0, 28, 92, 1, 28, 22, 1, 76, 62, 0, 78, 32, 1, 78, 64, 1, 46, 64), uturn = path(0, 26, 92, 1, 26, 20, 1, 74, 20, 1, 74, 66, 0, 54, 48, 1, 74, 70, 1, 94, 48), straight = path(0, 50, 92, 1, 50, 16, 0, 24, 42, 1, 50, 14, 1, 76, 42);
+        Object[][] all = {{right, 1, "right"}, {slight, 1, "slight right"}, {sharp, 1, "sharp right"}, {uturn, 1, "u-turn"}, {straight, 0, "straight"}};
+        for (float t : new float[]{8, 13}) for (Color[] c : new Color[][]{{Color.WHITE, null}, {Color.BLACK, null}, {Color.WHITE, new Color(0x1A73E8)}, {Color.BLACK, Color.WHITE}, {new Color(0x1A73E8), new Color(0x202124)}}) for (Object[] a : all) { is(side((Path2D) a[0], false, t, c[0], c[1]), a[1], a[2] + " " + t + " on " + c[1]); is(side((Path2D) a[0], true, t, c[0], c[1]), -(int) a[1], "mirrored " + a[2]); }
+        is(Shape.side(new int[72 * 72], 72, 72), 0, "empty picture"); int[] full = new int[72 * 72]; Arrays.fill(full, 255); is(Shape.side(full, 72, 72), 0, "solid block");
+        String[] good = {"https://lrclib.net/api/get?track_name=The+Hills&artist_name=The+Weeknd&duration=242", "https://itunes.apple.com/search?country=IN&entity=song&limit=1&term=arijit", "https://api.open-meteo.com/v1/forecast?latitude=19.1&longitude=72.9&current=temperature_2m", "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=19.1&longitude=72.9&current=pm2_5"}; Thread[] w = new Thread[good.length]; byte[][] got = new byte[good.length][]; long[] ms = new long[good.length];
+        for (int i = 0; i < good.length; i++) { int k = i; w[i] = new Thread(() -> { long t = System.nanoTime(); got[k] = Listener.fetch(k + 1, good[k]); ms[k] = (System.nanoTime() - t) / 1000000; }); w[i].start(); } for (Thread t : w) t.join();
+        for (int i = 0; i < good.length; i++) { is(Frames.take(got[i], 0), i + 1, "answer number"); is(Frames.take(got[i], 4), 200, good[i].substring(8, 30)); System.out.println(good[i].split("/")[2] + ": " + (got[i].length - 8) + " bytes, " + ms[i] + " ms"); }
+        is(Frames.take(Listener.fetch(9, "https://example.com/"), 4), 403, "other sites refused"); is(Frames.take(Listener.fetch(9, "https://lrclib.net/api/get?track_name=zzqqxx&artist_name=zzqqxx&duration=9"), 4), 404, "no such song");
+        System.out.println(ok + " right, " + bad + " wrong"); if (bad > 0) System.exit(1);
+    }
+}

@@ -1,0 +1,23 @@
+package com.altroz.nowplaying;
+import java.nio.file.*; import java.util.*;
+public class RouteTest {
+    static int ok, bad; static void check(String n, boolean b, Object got) { if (b) ok++; else { bad++; System.out.println("WRONG " + n + ": " + got); } }
+    static Route load(String f) throws Exception { List<String> l = Files.readAllLines(Paths.get(f)); double[][] g = Route.line(l.get(0)); Route r = new Route(g[0], g[1]); for (int i = 2; i < l.size(); i++) { String[] p = l.get(i).split("\t", -1); r.add(p[0], p[1], Integer.parseInt(p[2]), p[3], Double.parseDouble(p[4]), Double.parseDouble(p[5])); } return r; }
+    static double[] place(Route r, float m) { int i = 1; while (i < r.cum.length - 1 && r.cum[i] < m) i++; double t = (m - r.cum[i - 1]) / Math.max(.01, r.cum[i] - r.cum[i - 1]); t = Math.max(0, Math.min(1, t)); return new double[]{r.lat[i - 1] + t * (r.lat[i] - r.lat[i - 1]), r.lon[i - 1] + t * (r.lon[i] - r.lon[i - 1])}; }
+    public static void main(String[] a) throws Exception {
+        Route r = load(a[0]); float told = Float.parseFloat(Files.readAllLines(Paths.get(a[0])).get(1)); check("length", Math.abs(r.length - told) < told * .01, r.length + " vs " + told);
+        for (Route.Step s : r.steps) System.out.println(Math.round(s.at) + "  " + s.say + "  " + s.road); float last = -1; for (Route.Step s : r.steps) { check("order", s.at >= last, s.at); last = s.at; }
+        // the whole drive, 12 m/s with 8 m wobble and a 60 s stop
+        Random z = new Random(4); int off = 0, unsure = 0, shown = 0, late = 0; float worst = 0; long t = 0; boolean came = false; Set<Route.Step> seen = new HashSet<>(); for (float m = 0; m < r.length + 5; m += t > 200000 && t < 260000 ? 0 : 12, t += 1000) { double[] p = place(r, Math.min(m, r.length)); float v = t > 200000 && t < 260000 ? 0 : 12; int s = r.at(p[0] + z.nextGaussian() * 8 / 111000, p[1] + z.nextGaussian() * 8 / 105000, 8, v, t); if (s == Route.OFF) off++; if (s == Route.UNSURE) unsure++; if (s == Route.ARRIVED) came = true; worst = Math.max(worst, Math.abs(r.pos - Math.min(m, r.length))); Route.Step n = r.next(); if (n != null) { if (r.metres(n) < 200) seen.add(n); if (n.at < m - 40) late++; } }
+        check("never off on a good drive", off == 0, off); check("arrived", came, ""); check("place within 45 m", worst < 45, worst); for (int i = 0; i < r.steps.size(); i++) check("turn " + i + " announced", seen.contains(r.steps.get(i)) || i > 0 && r.steps.get(i).at - r.steps.get(i - 1).at < 90 && r.road(r.steps.get(i - 1)).contains("then"), r.steps.get(i).say); check("none late", late == 0, late); System.out.println("unsure " + unsure + ", worst " + worst);
+        // a missed turn: straight on at the third turn
+        r = load(a[0]); Route.Step miss = r.steps.get(3); int st = 0; float at = -1; double hx = 0, hy = 0; double[] q = null; t = 0; for (float m = 0; m < miss.at + 600; m += 12, t += 1000) { double[] p; if (m < miss.at) { p = place(r, m); double[] b = place(r, Math.max(0, m - 20)); hx = (p[0] - b[0]) / 20; hy = (p[1] - b[1]) / 20; q = p; } else p = new double[]{q[0] + hx * (m - miss.at), q[1] + hy * (m - miss.at)}; st = r.at(p[0], p[1], 8, 12, t); if (st == Route.OFF) { at = m - miss.at; break; } } check("missed turn noticed within 150 m", at > 0 && at < 150, at); System.out.println("missed turn noticed after " + at + " m");
+        // turning back along the same road
+        r = load(a[0]); t = 0; for (float m = 0; m < 1500; m += 12, t += 1000) { double[] p = place(r, m); r.at(p[0], p[1], 8, 12, t); } at = -1; for (float m = 1500; m > 900; m -= 12, t += 1000) { double[] p = place(r, m); if (r.at(p[0], p[1], 8, 12, t) == Route.OFF) { at = 1500 - m; break; } } check("wrong way noticed within 200 m", at > 0 && at < 200, at);
+        // a tunnel: no places for 700 m; and one wild place
+        r = load(a[0]); t = 0; int wild = 0; for (float m = 0; m < 6000; m += 12, t += 1000) { if (m > 3000 && m < 3700) continue; double[] p = place(r, m); if (m == 1200) p[0] += .004; int s = r.at(p[0], p[1], 8, 12, t); if (s == Route.OFF) wild++; } check("tunnel and a wild place", wild == 0 && Math.abs(r.pos - 5988) < 40, wild + " " + r.pos);
+        // parked with GPS wandering 60 m
+        r = load(a[0]); int w = 0; for (int i = 0; i < 300; i++) { double[] p = place(r, 500); if (r.at(p[0] + z.nextGaussian() * 60 / 111000, p[1], 20, 0, i * 1000L) == Route.OFF) w++; } check("parked never reroutes", w == 0, w);
+        long n0 = System.nanoTime(); r = load(a[0]); for (int i = 0; i < 2000; i++) { double[] p = place(r, i * 6); r.at(p[0], p[1], 8, 6, i * 1000L); } System.out.println("each place costs " + (System.nanoTime() - n0) / 2000 / 1000 + " microseconds on the Mac"); System.out.println(ok + " right, " + bad + " wrong");
+    }
+}

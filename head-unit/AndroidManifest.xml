@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.altroz.nowplaying" android:versionCode="12" android:versionName="9.2">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="27"/>
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+  <uses-permission android:name="android.permission.BLUETOOTH"/>
+  <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+  <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+  <application android:label="Music" android:icon="@drawable/icon" android:theme="@style/App" android:allowBackup="false">
+    <activity android:name=".MainActivity" android:launchMode="singleTask" android:windowSoftInputMode="adjustNothing|stateHidden" android:configChanges="orientation|screenSize|keyboard|keyboardHidden">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <activity android:name=".HomeActivity" android:label="Altroz Home" android:taskAffinity="com.altroz.home" android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboard|keyboardHidden">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <activity android:name=".NetTest" android:label="Internet test" android:taskAffinity="com.altroz.nettest" android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboard|keyboardHidden"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+    <!-- Off at first. Turn it on once the app has been checked in the car; Android then offers it as the home screen. -->
+    <activity-alias android:name=".AsHome" android:targetActivity=".HomeActivity" android:label="Altroz Home" android:enabled="false">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
+    </activity-alias>
+    <service android:name=".HomeButton" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:label="Music button">
+      <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+      <meta-data android:name="android.accessibilityservice" android:resource="@xml/home"/>
+    </service>
+  </application>
+</manifest>

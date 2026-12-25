@@ -1,0 +1,97 @@
+# Altroz head unit
+
+A home screen, music player and directions for a cheap Android car head unit, made for one Tata Altroz.
+
+![Home screen by day](images/home-day.png)
+
+| Night, with a turn coming up | Lyrics |
+|---|---|
+| ![Home screen at night](images/home-night.png) | ![Lyrics page](images/lyrics.png) |
+
+**Read this first:** it was built for one car and one unit: a YT9260A with an AC8227L chip, Android 8.1, 2 GB of memory and a 1024×600 screen. It hasn't been tried on any other unit. Expect to change things, and keep a way back to the factory home screen.
+
+## What it does
+
+- **Home screen:** a 3D car you can turn, which follows the time of day and the weather, with speed, trip, clock and the current song.
+- **Music:** live lyrics, album colours, a queue you can rearrange, and playlists. Swipe sideways for the next song, up or down for volume, and double-tap to pause.
+- **Directions:** search on the unit, or share a place from Google Maps on an iPhone. The unit follows the route with its own GPS. There's no moving map and no live traffic.
+- **Internet over Bluetooth:** uses the phone's shared internet with the unit's Wi-Fi off.
+- **Android phones:** a small helper app sends the song, turns and internet to the unit. **It has never been tried on a real phone.**
+
+## What's here
+
+| Folder | What it is |
+|---|---|
+| `head-unit/` | The app for the car's screen |
+| `phone-helper/` | The helper for an Android phone |
+| `shortcut/` | Makes the iPhone shortcut "Send to Car" |
+
+It's plain Java with no Gradle. The only library is Google's Conscrypt, fetched and checked by a script.
+
+## Build it
+
+You need a Mac or Linux computer, a JDK, and the Android SDK with platform 30 and build tools 33.0.2 and 30.0.3. It has only been built on a Mac.
+
+```bash
+cd head-unit && ./build.sh
+cd phone-helper && ./build.sh
+```
+
+Then install it on the unit with [ADB](https://developer.android.com/tools/adb):
+
+```bash
+adb install -r -g head-unit/build/nowplaying.apk
+```
+
+**Before you make it your home screen,** open it from its icon and check that your **reversing camera and phone calls** still appear over it. The home screen option is switched off in `AndroidManifest.xml` (`.AsHome`) until you turn it on.
+
+## Spotify
+
+Playlists and the queue need your own Spotify Premium account and your own app ID from [Spotify's developer page](https://developer.spotify.com/dashboard). Add `http://127.0.0.1:8888/callback` as its redirect address, then run:
+
+```bash
+python3 head-unit/spotify_login.py YOUR_CLIENT_ID
+```
+
+This saves `spotify.json`. Copy it into the app's private `files` folder on the unit, which needs root. **Never share or upload that file:** it gives access to your account. Without it, the app still shows whatever the phone is playing.
+
+## Send to Car
+
+On a Mac, with the address shown at the bottom of the unit's Maps page:
+
+```bash
+python3 shortcut/make.py 172.20.10.5 raw.shortcut
+shortcuts sign --mode anyone --input raw.shortcut --output "Send to Car.shortcut"
+```
+
+Open the result on the iPhone. In Google Maps, share a place from its own page, not from the directions page. The unit only accepts places from the iPhone that shares its internet.
+
+## Your privacy, and fair use
+
+The app sends these things out, with no name or account attached except Spotify's own sign-in:
+
+| Service | What it gets |
+|---|---|
+| [routing.openstreetmap.de](https://routing.openstreetmap.de/about.html) | Your start and destination, which it logs |
+| [Photon](https://photon.komoot.io) | What you search for, and roughly where you are |
+| [Open-Meteo](https://open-meteo.com) | Roughly where you are, for weather and air quality |
+| [LRCLIB](https://lrclib.net), Apple's iTunes search | Song and artist names |
+
+These are free, shared services with their own rules. Please keep requests rare, or point the app at your own servers if many people will use it.
+
+## Safety
+
+Set the destination while parked. The app locks typing while the car is moving, but you're responsible for how you use it. Directions can be wrong, so follow the road signs. There's no warranty.
+
+## Licence and credits
+
+The code is under the [MIT licence](LICENSE). The car and landscape pictures in `head-unit/assets` and `images` are [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) by anjalafghan. The car is also a [free 3D model](https://github.com/anjalafghan/tata-altroz-3d).
+
+Thanks to:
+- [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [OSRM](https://project-osrm.org), FOSSGIS and [Photon](https://github.com/komoot/photon) for the maps. Something wrong on the road? [Fix the map](https://www.openstreetmap.org/fixthemap).
+- [LRCLIB](https://lrclib.net) for lyrics, and [Open-Meteo](https://open-meteo.com) for weather
+- [Conscrypt](https://github.com/google/conscrypt) (Apache 2.0)
+- [Lotus](https://github.com/dn0ne/lotus) and [YesPlayMusic](https://github.com/qier222/YesPlayMusic) for design ideas. None of their code is used.
+- [Blender](https://www.blender.org) for the scenes, and Claude, which helped write the code
+
+This is a personal project. It isn't connected to Tata Motors, Spotify, Google or Apple, and their names and logos belong to them.
