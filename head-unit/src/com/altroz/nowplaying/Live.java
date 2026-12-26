@@ -7,7 +7,7 @@ import java.util.*;
 /** What the connected phone tells the car, whichever phone it is: the next turn, its battery and signal, and (from the Android helper app) the song itself. Read and changed on the main thread only. */
 class Live {
     static final int UNKNOWN = 0, STRAIGHT = 1, LEFT = 2, RIGHT = 3, SLIGHT_LEFT = 4, SLIGHT_RIGHT = 5, SHARP_LEFT = 6, SHARP_RIGHT = 7, UTURN = 8, ROUND = 9, ARRIVE = 10;
-    static class Turn {
+    static class Turn { /** A message, not a turn. */ boolean note;
         /** Metres to go, or -1 when the phone gave none. */
         int metres = -1; int way; /** Which side the map app's own picture turns to, when it gave no words: -1, 0 or 1. */ int lean; String say = "", road = ""; /** The map app's own arrow as a see-through mask, or null. */ Bitmap icon; long at;
         /** -1 left, 1 right, 0 neither. */
@@ -17,7 +17,7 @@ class Live {
         /** Close enough to act on. */
         boolean now() { int m = left(); return m >= 0 && m <= 60; }
         /** Worth showing larger: within 330 m. */
-        boolean soon() { int m = left(); return m >= 0 && m <= 330; }
+        boolean soon() { if (note) return true; int m = left(); return m >= 0 && m <= 330; }
         /** 0 at 400 m or more, 1 at the turn. */
         float closeness() { int m = left(); return m < 0 ? 0 : Math.max(0, Math.min(1, 1 - m / 400f)); }
         /** "240 m", "1.2 km". */
@@ -43,6 +43,6 @@ class Live {
     static Song song(String title) { return song != null && title != null && song.title.equalsIgnoreCase(title.trim()) ? song : null; }
     private static android.location.Location was; private static long wasAt;
     /** Metres a second. When the GPS gives a place but no speed, it is worked out from the distance covered; small wandering while parked counts as standing still. */
-    static float speed(android.location.Location l) { long now = SystemClock.elapsedRealtime(); float v = 0; if (l.hasSpeed()) v = l.getSpeed(); else if (was != null && now - wasAt < 6000) { float d = was.distanceTo(l), s = Math.max(.3f, (now - wasAt) / 1000f); v = d < 4 || d / s > 70 ? 0 : d / s; } was = l; wasAt = now; return v; }
+    static float speed(android.location.Location l) { if (Obd.fresh()) return Obd.engine.kmh / 3.6f; long now = SystemClock.elapsedRealtime(); float v = 0; if (l.hasSpeed()) v = l.getSpeed(); else if (was != null && now - wasAt < 6000) { float d = was.distanceTo(l), s = Math.max(.3f, (now - wasAt) / 1000f); v = d < 4 || d / s > 70 ? 0 : d / s; } was = l; wasAt = now; return v; }
     static boolean low() { return battery >= 0 && battery <= 20; }
 }

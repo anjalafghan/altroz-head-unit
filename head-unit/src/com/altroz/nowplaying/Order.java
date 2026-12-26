@@ -11,6 +11,7 @@ class Order {
     /** What Spotify can be asked. The answer is null, or says what went wrong. */
     interface Phone { /** Adds a song, or none, and then skips so many times. */ void push(String add, int skip, Covers.Found<String> done); /** Goes to one of the songs Spotify itself has lined up. */ void play(Spotify.Now now, int index, Covers.Found<String> done); }
     /** Spotify's own list needs a moment to show what was handed over. */ static final long LAG = 12000; /** After arranging, wait a little: more may follow. */ static final long REST = 3000; static final long LATE = 20000, END = 1500, RETRY = 10000;
+    /** How long the phone lets songs overlap. Its next song is settled that much earlier, and the answer has to get there first. */ long lead; long end() { return lead > 0 ? lead + 3500 : END; }
     private final Phone phone; private Spotify.Now last = new Spotify.Now(); /** As Spotify has it. */ private List<Spotify.Song> own = new ArrayList<>(); /** As the user wants it; null while that is the same. */ private List<Spotify.Song> plan;
     /** Handed over and not played yet, in order. */ private final List<String> sent = new ArrayList<>(); /** Every song already counted in, so a removed one does not come back. */ private final Set<String> known = new HashSet<>(); /** Added by the user; and put in its place by the user. */ private final Set<String> mine = new HashSet<>(), placed = new HashSet<>();
     /** After shuffle was switched: the user's own songs and their places. Everything between them follows Spotify's new order. */ private static final class Pin { final Spotify.Song s; int at; Pin(Spotify.Song s, int at) { this.s = s; this.at = at; } } private List<Pin> pins; /** Removed by the user, or already played out of turn. */ private final Set<String> gone = new HashSet<>();
@@ -109,8 +110,8 @@ class Order {
      * True when the wanted song can only come next by skipping now, in the very last moment.
      */
     boolean work(long now, long left, boolean closed) {
-        if (plan == null || plan.isEmpty() || busy > 0 || now < retryAt || now - touchedAt < REST || !closed && left > LATE) return false; String first = plan.get(0).uri; if (rejoins()) return left >= 0 && left < END;
-        if (sent.isEmpty()) { if (own.isEmpty() || !own.get(0).uri.equals(first)) give(plan.get(0), now, bad -> { }); return false; } return left >= 0 && left < END && !sent.get(0).equals(first);
+        if (plan == null || plan.isEmpty() || busy > 0 || now < retryAt || now - touchedAt < REST || !closed && left > LATE + lead) return false; String first = plan.get(0).uri; if (rejoins()) return left >= 0 && left < end();
+        if (sent.isEmpty()) { if (own.isEmpty() || !own.get(0).uri.equals(first)) give(plan.get(0), now, bad -> { }); return false; } return left >= 0 && left < end() && !sent.get(0).equals(first);
     }
     /**
      * Songs handed over do not move Spotify's own place in the playlist. Before the known songs run out, that place has to catch up, or it would play old ones

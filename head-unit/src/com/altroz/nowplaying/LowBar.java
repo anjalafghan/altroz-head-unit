@@ -9,8 +9,8 @@ import android.view.*;
 class LowBar implements Part.Painter {
     private static final int STILL = 0, LINE = 1; private static final float TOP = 520, HIGH = 62, MID = TOP + HIGH / 2;
     final Part still, line; final Knob knob; private final Screen from; private final Base.Tap tap; private final TextPaint t = new TextPaint(Paint.ANTI_ALIAS_FLAG); private final Paint plain = new Paint(Paint.FILTER_BITMAP_FLAG); private final RectF r = new RectF(); private final Typeface bold = Typeface.create("sans-serif", Typeface.BOLD), body = Typeface.create("sans-serif", 0), heavy = Typeface.create("sans-serif-black", 0);
-    private long at, length; private float scrub = -1; int pressed; private boolean on;
-    LowBar(Context c, Screen from, Base.Tap tap) { this.from = from; this.tap = tap; still = new Part(c, this, STILL, 20, 516, 934, 586, true); line = new Part(c, this, LINE, 226, 518, 520, 584, false); knob = new Knob(c, 812, TOP, 54, HIGH, 22, 1.25f); knob.look(Look.BG, Look.CHIP, Look.FILL, -1); show(false); }
+    private long at, length; private float scrub = -1; private final Swell swell = new Swell(Swell.SONG); int pressed; private boolean on;
+    LowBar(Context c, Screen from, Base.Tap tap) { this.from = from; this.tap = tap; still = new Part(c, this, STILL, 20, 516, 934, 586, true); line = new Part(c, this, LINE, 222, 505, 524, 597, false); knob = new Knob(c, 812, TOP, 54, HIGH, 22, 1.25f); knob.look(Look.BG, Look.CHIP, Look.FILL, -1); show(false); }
     void show(boolean on) { this.on = on; for (View v : new View[]{still, line, knob}) v.setVisibility(on ? View.VISIBLE : View.INVISIBLE); if (on) redraw(); }
     void redraw() { if (on) { still.invalidate(); line.invalidate(); } }
     void set(long a, long l) { if (l > 0) a = Math.min(a, l); if (a / 1000 == at / 1000 && l == length) { at = a; return; } at = a; length = l; if (on) line.invalidate(); }
@@ -21,7 +21,7 @@ class LowBar implements Part.Painter {
     /** Volume and timeline take the finger for themselves. */
     boolean touch(int a, float x, float y) {
         if (knob.touch(a, x, y)) return true; if (a == MotionEvent.ACTION_DOWN && x > lx() - 3 && x < lx() + lw() + 3 && y > TOP - 8) { if (!from.movable) { tap.on(Screen.SEEK); return true; } if (length > 0) scrub = 0; }
-        if (scrub < 0) return false; scrub = Math.max(0, Math.min(1, (x - lx()) / lw())); if (a == MotionEvent.ACTION_UP) { from.seekTo = scrub; scrub = -1; tap.on(Screen.SEEK); } else if (a == MotionEvent.ACTION_CANCEL) scrub = -1; line.invalidate(); return true;
+        if (scrub < 0) return false; scrub = Math.max(0, Math.min(1, (x - lx()) / lw())); if (a == MotionEvent.ACTION_UP) { from.seekTo = scrub; scrub = -1; tap.on(Screen.SEEK); } else if (a == MotionEvent.ACTION_CANCEL) scrub = -1; swell.hold(scrub >= 0); line.invalidate(); return true;
     }
     /** What is at this point; 0 for nothing, -1 when it is not on the bar. */
     int find(float x, float y) {
@@ -30,7 +30,7 @@ class LowBar implements Part.Painter {
     }
     private void text(Canvas c, String s, float x, float base, float size, int col, Typeface f, float max, boolean right) { t.setTypeface(f); t.setTextSize(size); t.setColor(col); String q = Fit.cut(t, s, max); c.drawText(q, right ? x - Fit.width(t, q) : x, base, t); }
     @Override public void paint(int part, Canvas c) {
-        boolean guest = from.guest; if (part == LINE) { float x = lx(), w = lw(); Bar.piece(c, x, TOP, w, HIGH, 22, Look.CHIP); if (length <= 0) return; long now = scrub >= 0 ? (long) (scrub * length) : at; Bar.part(c, x, TOP, w, HIGH, 22, x, TOP, x + w * now / length, TOP + HIGH, Look.FILL); text(c, Base.time(now), x + 18, MID + 6.5f, 18, -1, bold, 90, false); text(c, Base.time(length), x + w - 18, MID + 6.5f, 18, 0xA0FFFFFF, bold, 90, true); return; }
+        boolean guest = from.guest; if (part == LINE) { if (swell.step()) line.postInvalidateOnAnimation(); float v = swell.now(), g = 4 * v, gy = swell.side(HIGH), x = lx() - g, w = lw() + 2 * g, y = TOP - gy, h = HIGH + 2 * gy, round = 22 * (1 + swell.by * v), z = 18 + 7 * v, in = 18 + g, base = MID + z * .36f; Bar.piece(c, x, y, w, h, round, Look.CHIP); if (length <= 0) return; long now = scrub >= 0 ? (long) (scrub * length) : at; Bar.part(c, x, y, w, h, round, x, y, x + w * now / length, y + h, Look.FILL); text(c, Base.time(now), x + in, base, z, -1, bold, 100, false); text(c, Base.time(length), x + w - in, base, z, 0xA0FFFFFF, bold, 100, true); return; }
         int lit = Bar.lit(Look.CHIP), acc = Look.lift(from.accent); float sw = guest ? 240 : 198, kx = kx(), kw = kw(), tw = guest ? 162 : 120; boolean has = !from.title.isEmpty(), linked = from.linked;
         Bar.piece(c, 24, TOP, sw, HIGH, 22, pressed == Browse.LYRICS ? lit : Look.CHIP); if (from.skin != null) { r.set(32, TOP + 8, 78, TOP + 54); c.drawBitmap(from.skin.tiny, null, r, plain); } else Bar.piece(c, 32, TOP + 8, 46, 46, 14, 0x1FFFFFFF); text(c, has ? from.name() : "Nothing playing", 91, MID - 4.5f, 19, -1, bold, tw, false); text(c, has ? from.singer() : "Play a song", 91, MID + 17, 16, 0xA0FFFFFF, body, tw, false);
         if (!guest) {

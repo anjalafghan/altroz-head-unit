@@ -37,8 +37,8 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
         super.onCreate(b); Car.begin(this); getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN); covers = new Covers(this); demo = Demo.allowed() && getIntent().hasExtra(Demo.EXTRA); spotify = demo ? new Demo(this) : new Spotify(this); lyrics = new Lyrics(this); tether = new Tether(this);
         Point s = new Point(); getWindowManager().getDefaultDisplay().getRealSize(s); sx = s.x / 1024f; sy = s.y / 600f; k = Math.min(sx, sy);
         FrameLayout f = new FrameLayout(this);
-        root = f; screen = new Screen(this, this); screen.k = k; Dial.prepare(k); place(screen.back, screen.back.at); place(screen.words, screen.words.at); place(screen.deck, screen.deck.at);
-        wave = new Progress(this); add(f, wave, (int) Bar.LINE, (int) Bar.TOP, (int) Bar.LINE_W, (int) Bar.HIGH, sx, sy); place(screen.knob, screen.knob.at()); add(f, screen.dial, Skin.LEFT, 0, 1024 - Skin.LEFT, Skin.FOOT, sx, sy); f.addView(screen);
+        root = f; screen = new Screen(this, this); screen.k = k; Dial.prepare(k); place(screen.back, screen.back.at); place(screen.still.base, screen.still.base.at); place(screen.still.veil, screen.still.veil.at); place(screen.still.front, screen.still.front.at); place(screen.words, screen.words.at); place(screen.deck, screen.deck.at);
+        wave = new Progress(this); add(f, wave, (int) Bar.LINE - Progress.SIDE, (int) Bar.TOP - Progress.OVER, (int) Bar.LINE_W + 2 * Progress.SIDE, (int) Bar.HIGH + 2 * Progress.OVER, sx, sy); place(screen.knob, screen.knob.at()); add(f, screen.dial, Skin.LEFT, 0, 1024 - Skin.LEFT, Skin.FOOT, sx, sy); place(screen.still.dial, new Rect((int) Still.COVER.left, (int) Still.COVER.top, (int) Still.COVER.right, (int) Still.COVER.bottom)); f.addView(screen);
         lane = new Lane(this, screen.body, screen.head, new Listed()); lane.setVisibility(View.INVISIBLE);
         sheet = new Sheet(this, this, screen, lane); sheet.setVisibility(View.INVISIBLE); f.addView(sheet); place(lane, new Rect(Lane.LEFT, 0, Lane.LEFT + Lane.WIDE, 600));
         calm = new CalmPage(this, this); calm.setVisibility(View.INVISIBLE); f.addView(calm);
@@ -63,7 +63,7 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
     };
     private void online(boolean on) {
         if (demo) on = true; if (on == online) return; online = on;
-        if (!on) { queue = null; screen.linked = player.linked = false; who(); player.invalidate(); showNext(); }
+        if (!on) { screen.unlook(); queue = null; screen.linked = player.linked = false; who(); player.invalidate(); showNext(); }
         else if (!screen.title.isEmpty() && mine != null) { if (spotifyPhone()) loadQueue(); else if (screen.cover == null) look(song, mine); if (!screen.lyricsOn()) words(song); }
         base();
     }
@@ -89,7 +89,7 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
     private Live.Song help() { return Live.helper ? Live.song(screen.title) : null; }
     /** Hides what cannot work for the phone that is connected, and says whether its songs can be moved along. */
     private void who() {
-        Live.Song s = help(); boolean guest = phone() != null && !spotifyPhone(); if (guest != screen.guest) { screen.guest(guest); player.guest(guest); wave.wide(screen.lineW); FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) wave.getLayoutParams(); p.width = Math.round(screen.lineW * sx); wave.setLayoutParams(p); if (guest && pages.open() && pages.settings.getVisibility() != View.VISIBLE) show(null); screen.invalidate(); if (sheet.getVisibility() == View.VISIBLE) sheet.invalidate(); }
+        Live.Song s = help(); boolean guest = phone() != null && !spotifyPhone(); if (guest != screen.guest) { screen.guest(guest); player.guest(guest); wave.wide(screen.lineW); FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) wave.getLayoutParams(); p.width = Math.round((screen.lineW + 2 * Progress.SIDE) * sx); wave.setLayoutParams(p); if (guest && pages.open() && pages.settings.getVisibility() != View.VISIBLE) show(null); screen.invalidate(); if (sheet.getVisibility() == View.VISIBLE) sheet.invalidate(); }
         screen.movable = player.movable = screen.linked || s != null && s.canSeek; player.source = guest && s != null ? s.app : "";
     }
     /** Something the phone tells the car has changed. */
@@ -113,7 +113,7 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
     }
 
     @Override protected void onStart() {
-        super.onStart(); handler.removeCallbacks(afar); Phone.begin(this); Live.watch(seen); island.awake(true); visible = inFront = true; byCar(getIntent()); tick(); handler.postDelayed(poll, 500); if (Prefs.on(this, Prefs.AHEAD)) shelf.start();
+        super.onStart(); handler.removeCallbacks(afar); Phone.begin(this); Live.watch(seen); Obd.begin(this); Obd.watch(motor); island.awake(true); visible = inFront = true; byCar(getIntent()); tick(); handler.postDelayed(poll, 500); if (Prefs.on(this, Prefs.AHEAD)) shelf.start();
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             LocationManager m = getSystemService(LocationManager.class);
             if (m.getAllProviders().contains(LocationManager.GPS_PROVIDER)) m.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, this);
@@ -121,7 +121,7 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
         Intent i = getIntent(); if (demo) { if (screen.title.isEmpty() || old) says(Demo.song(0)); final String to = i.getStringExtra(Demo.EXTRA); handler.postDelayed(() -> demoPage(to), 900); return; }
         if (i.hasExtra("sample_title")) {
             track(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, i.getStringExtra("sample_title")).putString(MediaMetadata.METADATA_KEY_ARTIST, i.getStringExtra("sample_artist"))
-                    .putString(MediaMetadata.METADATA_KEY_ALBUM, i.getStringExtra("sample_album")).putLong(MediaMetadata.METADATA_KEY_DURATION, 184000).build());
+                    .putString(MediaMetadata.METADATA_KEY_ALBUM, i.getStringExtra("sample_album")).putLong(MediaMetadata.METADATA_KEY_DURATION, i.getLongExtra("sample_ms", 184000)).build());
             state(new PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 84000, 1).build());
             if (i.getBooleanExtra("sample_offline", false)) handler.postDelayed(() -> online(false), 800);
         } else connect();
@@ -130,12 +130,12 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
     private void says(Spotify.Song s) { Demo.plays(s.title); track(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, s.title).putString(MediaMetadata.METADATA_KEY_ARTIST, s.artist).putString(MediaMetadata.METADATA_KEY_ALBUM, s.album).putLong(MediaMetadata.METADATA_KEY_DURATION, s.ms).build()); state(new PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 0, 1).build()); }
     /** Opens a page by its name, on the simulated device only. */
     private void demoPage(String to) {
-        if (to == null) return; if (to.equals("next")) { show(sheet); sheet.open(); } else if (to.equals("player")) show(player); else if (to.equals("playlist") || to.equals("results")) { pages.demo(to); handler.postDelayed(() -> { if (pages.open()) away(); }, 200); }
+        if (to == null) return; if (to.startsWith("song")) { says(Demo.song(Integer.parseInt(to.substring(4)))); return; } if (to.equals("break")) { Drive.say("Time for a break?", "2 hours at the wheel", 12000); return; } if (to.equals("next")) { show(sheet); sheet.open(); } else if (to.equals("player")) show(player); else if (to.equals("playlist") || to.equals("results")) { pages.demo(to); handler.postDelayed(() -> { if (pages.open()) away(); }, 200); }
         else { String[] n = {"home", "library", "search", "settings", "artist", "album"}; int k = Arrays.asList(n).indexOf(to); if (k >= 0) on(Browse.HOME + k); else show(null); }
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); if (demo && i.hasExtra(Demo.EXTRA)) { final String to = i.getStringExtra(Demo.EXTRA); handler.postDelayed(() -> demoPage(to), 200); return; } byCar(i); if (i.getBooleanExtra("probe", false)) tether.probe(); }
     @Override protected void onStop() {
-        super.onStop(); handler.removeCallbacks(afar); alone = 0; if (order.changed()) handler.postDelayed(afar, Order.REST + 500); choice.setVisibility(View.INVISIBLE); Live.unwatch(seen); Phone.end(this); island.awake(false); shelf.pause(); visible = inFront = false; leftAt = SystemClock.elapsedRealtime(); handler.removeCallbacks(connect); handler.removeCallbacks(tick); handler.removeCallbacks(poll); release(); handler.removeCallbacks(sing);
+        super.onStop(); settle(); handler.removeCallbacks(afar); alone = 0; if (order.changed()) handler.postDelayed(afar, Order.REST + 500); choice.setVisibility(View.INVISIBLE); Live.unwatch(seen); Obd.unwatch(motor); Phone.end(this); island.awake(false); shelf.pause(); visible = inFront = false; leftAt = SystemClock.elapsedRealtime(); handler.removeCallbacks(connect); handler.removeCallbacks(tick); handler.removeCallbacks(poll); release(); handler.removeCallbacks(sing);
         getSystemService(LocationManager.class).removeUpdates(this);
     }
     @Override protected void onDestroy() { super.onDestroy(); handler.removeCallbacks(afar); shelf.stop(); pages.close(); voice.close(); covers.close(); covers = null; spotify.close(); lyrics.close(); tether.close(); getSystemService(ConnectivityManager.class).unregisterNetworkCallback(net); if (sink != null) BluetoothAdapter.getDefaultAdapter().closeProfileProxy(11, sink); }
@@ -174,12 +174,15 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
             if (says == Guess.RIGHT) { if (length > 0) duration = length; screen.title = calm.title = player.title = title; screen.artist = calm.artist = player.artist = artist; if (mine != null) { mine.title = title; mine.artist = artist; remember(mine); } screen.invalidate(); progress(); handler.postDelayed(poll, 700); return; }
         }
         if (!old && title.equals(screen.title) && artist.equals(screen.artist)) { if (length > 0 || m == null) duration = length; return; }
-        change(title, artist, album, length, false);
+        learn(); change(title, artist, album, length, false);
     }
+    private Blend blend; private long handAt = -10000;
+    /** A song has given way to the next one: how much of it was left tells whether the phone blends them. */
+    private void learn() { if (blend == null) return; long was = order.lead; blend.changed(SystemClock.elapsedRealtime(), SystemClock.elapsedRealtime() - handAt < 8000); order.lead = blend.lead(); if (order.lead / 500 != was / 500) { Prefs.num(this, "blend", (int) order.lead, true); android.util.Log.i("NowPlaying", "songs overlap by " + order.lead + " ms"); } }
     /** Shows a song at once, before the phone has got round to playing it. The phone has five seconds to agree. */
     private void expect(Spotify.Song s) {
         if (s == null || s.title == null || s.title.isEmpty() || !demo && (controller == null || phone() == null)) return; String to = Guess.key(s.title, s.artist), from = Guess.key(screen.title, screen.artist); if (to.equals(from)) return;
-        guess.make(from, to, SystemClock.elapsedRealtime()); tapped = s; change(s.title, s.artist, s.album == null ? "" : s.album, s.ms, true); tapped = null; jumpTo = 0; jumpAt = SystemClock.elapsedRealtime(); progress(); handler.removeCallbacks(doubt); handler.postDelayed(doubt, Guess.WAIT + 200); if (demo) handler.postDelayed(() -> says(s), 700);
+        handAt = SystemClock.elapsedRealtime(); guess.make(from, to, SystemClock.elapsedRealtime()); tapped = s; change(s.title, s.artist, s.album == null ? "" : s.album, s.ms, true); tapped = null; jumpTo = 0; jumpAt = SystemClock.elapsedRealtime(); progress(); handler.removeCallbacks(doubt); handler.postDelayed(doubt, Guess.WAIT + 200); if (demo) handler.postDelayed(() -> says(s), 700);
     }
     /** The song could not start: say why, and show what really plays. */
     private void failed(String why) { doubt(); Toast.makeText(this, why, Toast.LENGTH_LONG).show(); }
@@ -189,7 +192,7 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
 
     private void change(String title, String artist, String album, long length, boolean early) {
         old = false; if (screen.skin != null && !screen.title.isEmpty()) near.put(Guess.key(screen.title, screen.artist), screen.skin); Spotify.Now kept = queue == null || title.isEmpty() ? null : order.advance(queue, title, artist); duration = length;
-        calm.title = player.title = title; calm.artist = player.artist = artist; calm.invalidate(); brought = null; signed = ""; worded = false; screen.shown = screen.by = ""; jumpTo = -1; screen.title = title; screen.artist = artist; screen.album = album; screen.setSkin(null); player.setSkin(null); screen.setLyrics(null); handler.removeCallbacks(sing); stored = false;
+        calm.title = player.title = title; calm.artist = player.artist = artist; calm.invalidate(); brought = null; signed = ""; worded = false; screen.shown = screen.by = ""; jumpTo = -1; screen.title = title; screen.artist = artist; screen.album = album; screen.setSkin(null); player.setSkin(null); screen.setLyrics(null); handler.removeCallbacks(sing); stored = false; if (!title.isEmpty() && can() && Prefs.on(this, Prefs.LYRICS)) screen.look();
         // When the song was next in the queue, the rest of the queue is known too, so nothing blinks while Spotify is asked again.
         queue = kept; screen.linked = player.linked = kept != null; screen.liked = player.liked = false; final int now = ++song; songAt = SystemClock.elapsedRealtime(); mine = null;
         if (!title.isEmpty()) {
@@ -206,7 +209,7 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
     /** A song heard before shows its cover and words at once, from the unit itself, also without any signal. */
     private void memory(int now) {
         final String t = screen.title, a = screen.artist; covers.kept(t, a, u -> { if (u == null || now != song || screen.skin != null || covers == null) return; if (mine != null && mine.url == null) mine.url = u; covers.now(u, k(), deep(), b -> { if (now == song && b != null && screen.skin == null && brought == null) adopt(b); }); });
-        screen.shift = Prefs.of(this).getLong(nudgeKey(), 0); if (!demo && Prefs.on(this, Prefs.LYRICS)) lyrics.kept(t, a, duration, l -> { if (l != null && now == song && !worded) { worded = true; screen.setLyrics(l); sing(); } });
+        screen.shift = Prefs.of(this).getLong(nudgeKey(), 0); lyrics.abc = Prefs.on(this, Prefs.ABC); if (!demo && Prefs.on(this, Prefs.LYRICS)) lyrics.kept(t, a, duration, l -> { if (l != null && now == song && !worded) { worded = true; screen.setLyrics(l); sing(); } });
     }
     private String rememberedSong = "";
     private void remember(Screen.Row row) {
@@ -231,7 +234,7 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
 
     /** A good moment for quiet work: nobody is touching the screen, the song has settled, and the next songs are already stored. */
     private boolean calm() { long t = SystemClock.elapsedRealtime(); return visible && online && !warming && Prefs.on(this, Prefs.AHEAD) && queue != null && settled() && !guess.open() && spotifyPhone() && voice.state() == Voice.OFF && t - touchedAt > 8000 && t - songAt > 20000; }
-    @Override public boolean dispatchTouchEvent(MotionEvent e) { touchedAt = SystemClock.elapsedRealtime(); return super.dispatchTouchEvent(e); }
+    @Override public boolean dispatchTouchEvent(MotionEvent e) { touchedAt = SystemClock.elapsedRealtime(); return two(e) || slip(e) || super.dispatchTouchEvent(e); }
     @Override public void onTrimMemory(int level) { super.onTrimMemory(level); if (level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL) { shelf.stop(); Browse.release(); if (!pages.open()) pages.strip.forget(); pages.redraw(); } }
 
     /** The playing song has its cover and its words, so other things may be fetched. */
@@ -292,7 +295,7 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
         if (p.getAll().size() > 400) for (String k : p.getAll().keySet()) if (k.startsWith("nudge:")) e.remove(k);
         if (screen.shift == 0) e.remove(nudgeKey()); else e.putLong(nudgeKey(), screen.shift); e.apply(); screen.hold(); sing();
     }
-    private void words(int now) { screen.shift = Prefs.of(this).getLong(nudgeKey(), 0); if (!Prefs.on(this, Prefs.LYRICS)) { worded = true; return; } if (demo) { worded = true; screen.setLyrics(Demo.words()); sing(); return; } final int name = screen.name().hashCode(); lyrics.find(screen.name(), screen.singer(), duration, l -> { if (now == song && name == screen.name().hashCode()) { worded = true; if (lyrics.lost && screen.lyricsOn()) return; screen.setLyrics(l); sing(); } }); }
+    private void words(int now) { screen.shift = Prefs.of(this).getLong(nudgeKey(), 0); if (!Prefs.on(this, Prefs.LYRICS)) { worded = true; return; } if (demo) { worded = true; screen.setLyrics(Demo.words(screen.title)); sing(); return; } final int name = screen.name().hashCode(); lyrics.abc = Prefs.on(this, Prefs.ABC); lyrics.find(screen.name(), screen.singer(), duration, l -> { if (now == song && name == screen.name().hashCode()) { worded = true; if (lyrics.lost) { if (!screen.lyricsOn() && !screen.still.on()) screen.lost(); return; } screen.setLyrics(l); sing(); } }); }
     private long jumpTo = -1, jumpAt;
     private long position() {
         long now = SystemClock.elapsedRealtime(), q = state == null ? 0 : Math.max(0, state.getPosition());
@@ -315,7 +318,7 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
     private void state(PlaybackState s) {
         state = s; boolean on = s != null && s.getState() == PlaybackState.STATE_PLAYING;
         if (on != screen.playing) { screen.playing = player.playing = calm.playing = on; redraw(); calm.invalidate(); player.invalidate(); }
-        if (on || playingNow) playedAt = SystemClock.elapsedRealtime(); playingNow = on; if (on) playBy = 0;
+        if (on || playingNow) playedAt = SystemClock.elapsedRealtime(); playingNow = on; Car.music(on, controller); if (on) playBy = 0;
         motion(); progress(); sing();
     }
     /** Nothing on the main page moves while another page covers it. */
@@ -351,14 +354,14 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
         lost(false); progress(); arrange(); volume(); handler.removeCallbacks(tick); if (visible) handler.postDelayed(tick, 1000);
     }
     private void progress() {
-        long p = position();
-        wave.set(p, duration); preload(); calm.at = player.at = p; calm.length = player.length = duration; if (calm.getVisibility() == View.VISIBLE) calm.invalidate(); if (player.getVisibility() == View.VISIBLE) player.invalidate(); pages.progress(p, duration);
+        long p = position(); if (blend == null) { blend = new Blend(Prefs.num(this, "blend", 0)); order.lead = blend.lead(); } if (duration > 0 && screen.playing && !screen.title.isEmpty()) blend.at(duration - p, SystemClock.elapsedRealtime());
+        wave.set(p, duration); screen.still.run(); preload(); calm.at = player.at = p; calm.length = player.length = duration; if (calm.getVisibility() == View.VISIBLE) calm.invalidate(); if (player.getVisibility() == View.VISIBLE) player.invalidate(); pages.progress(p, duration);
     }
 
     @Override public void on(int id) {
         boolean was = pages.open(); if (pages.on(id)) { if (!was && pages.open()) away(); if (id == Browse.SETTINGS) status(phone()); return; }
-        MediaController.TransportControls t = controller == null ? null : controller.getTransportControls();
-        if (id == Screen.PLAY && t != null) { if (screen.playing) t.pause(); else t.play(); }
+        MediaController.TransportControls t = controller == null ? null : controller.getTransportControls(); if (id == Screen.NEXT || id == Screen.PREV) handAt = SystemClock.elapsedRealtime();
+        if (id == Screen.PLAY && t != null) { Car.hand(); if (screen.playing) t.pause(); else t.play(); }
         // Phones go back to the start of the song first, and to the one before it only within its first seconds. The start shows at once.
         if (id == Screen.PREV && (t != null || demo)) { boolean start = position() > 3000; Spotify.Song b4 = order.before(); if (!start && queue != null && mixTo == null && order.goBack(now(), bad -> { if (covers == null) return; if (bad == null) { loadQueue(); return; } if (t != null) t.skipToPrevious(); failed(bad); })) { expect(b4); pages.redraw(); return; }
             if (t != null) t.skipToPrevious(); if (demo) { int b = start ? -1 : Demo.back(); says(b < 0 ? Demo.song(Demo.current) : Demo.song(b)); } if (start && duration > 0) { jumpTo = 0; jumpAt = SystemClock.elapsedRealtime(); progress(); sing(); } }
@@ -366,7 +369,8 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
         if (id == Screen.LIKE && queue != null) { final Spotify.Now q = queue; q.liked = !q.liked; screen.liked = player.liked = q.liked; screen.invalidate(); player.invalidate();
             signed = ""; spotify.like(q.current.uri, q.liked, () -> { q.liked = !q.liked; if (q == queue) { screen.liked = player.liked = q.liked; screen.invalidate(); player.invalidate(); } Toast.makeText(this, "Spotify didn't save that", Toast.LENGTH_SHORT).show(); }); }
         if (id > Screen.ROW && id < Browse.HOME && queue != null && id - Screen.ROW <= order.songs().size()) { go(id - Screen.ROW - 1); show(null); }
-        if (id == Screen.HOME) startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        if (id == Screen.DRIVE) startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("space", "drive"));
+        if (id == Screen.HOME) startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("space", "home"));
         if (id == Screen.MAPS) open("com.google.android.apps.maps");
         if (id == Screen.RADIO) open("com.acloud.stub.localradio");
         if (id == Screen.PHONE) open("com.autochips.bluetooth");
@@ -424,7 +428,7 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
     private final Runnable afar = this::afar; private int alone;
     private void afar() {
         if (visible || covers == null || !order.changed() || alone > 30) return; if (!online) { alone++; handler.postDelayed(afar, 30000); return; }
-        spotify.load(n -> { if (visible || covers == null) return; if (n == null || !n.runs) { alone++; handler.postDelayed(afar, 60000); return; } alone = 0; queue = n; order.read(n, now()); long left = n.current.ms - n.at; if (order.work(now(), left, true)) { order.jump(0, now(), bad -> { }); left = 6000; } if (order.changed()) handler.postDelayed(afar, Math.max(1000, order.waits() && left < 600000 ? left - 1000 : left + 4000)); });
+        spotify.load(n -> { if (visible || covers == null) return; if (n == null || !n.runs) { alone++; handler.postDelayed(afar, 60000); return; } alone = 0; queue = n; order.read(n, now()); long left = n.current.ms - n.at; if (order.work(now(), left, true)) { order.jump(0, now(), bad -> { }); left = 6000; } if (order.changed()) handler.postDelayed(afar, Math.max(1000, order.waits() && left < 600000 ? left - order.end() + 500 : left + 4000)); });
     }
 
     // ---- shuffle and repeat. They show at once; an answer that was already on its way is not believed.
@@ -529,11 +533,26 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
         showNext();
     }
 
-    @Override public void onLocationChanged(Location l) { fixAt = SystemClock.elapsedRealtime(); Trip.at(this, l); Live.speed = Live.speed(l); Weather.ask(this, l, () -> { if (island != null) island.invalidate(); }); int v = Math.round(Live.speed * 3.6f); speed(String.valueOf(v < 2 ? 0 : v), v > 5); }
+    @Override public void onLocationChanged(Location l) { fixAt = SystemClock.elapsedRealtime(); Trip.at(this, l); Live.speed = Live.speed(l); Obd.gps(Live.speed); Loud.at(this, Live.speed); Drive.at(this, l, Live.speed); Weather.ask(this, l, () -> { if (island != null) island.invalidate(); }); int v = Math.round(Live.speed * 3.6f); speed(String.valueOf(v < 2 ? 0 : v), v > 5); }
     private static final String UNKNOWN = "\u2013"; private long fixAt = -60000;
     private void speed(String s, boolean moves) { if (!s.equals(screen.speed)) { screen.speed = s; island.invalidate(); } if (moves != screen.moving) { screen.moving = moves; pages.driving(moves); } }
+    /** The car's own speed, when the adapter gives it. */ private final Obd.Seen motor = () -> { if (!Obd.fresh()) return; fixAt = SystemClock.elapsedRealtime(); Live.speed = Obd.engine.kmh / 3.6f; Loud.at(this, Live.speed); int v = Math.round(Obd.engine.kmh); speed(String.valueOf(v < 2 ? 0 : v), v > 5); };
+    private float slipX, slipY; private boolean maySlip, slipping; private long slipAt; private View slid; /** About 7 mm on the unit's glass, as on Home: less than this is still a tap. */ private static final float WOBBLE = 36; private final Runnable settle = this::settle;
+    /** One finger to the right along the bottom bar, or on the pill, brings Home back, and the page goes with the finger as between the other desktops. The timeline is left alone: there a finger moves the song. */
+    private boolean slip(MotionEvent e) {
+        int a = e.getActionMasked(); ViewGroup under = findViewById(android.R.id.content); if (under == null || under.getChildCount() == 0) return false; View page = under.getChildAt(0); float w = Math.max(1, page.getWidth()), x = e.getRawX() * 1024 / w, y = e.getRawY() * 600 / Math.max(1, page.getHeight());
+        if (a == MotionEvent.ACTION_DOWN) { slipping = false; slipX = x; slipY = y; slipAt = e.getEventTime(); boolean line = calm.getVisibility() != View.VISIBLE && x > Bar.LINE - Bar.GAP && x < Bar.LINE + screen.lineW + Bar.GAP; maySlip = !pageOpen() && choice.getVisibility() != View.VISIBLE && (y >= Bar.TOP - 8 && !line || y < 68 && x > 330 && x < 694); return false; }
+        float d = x - slipX; if (maySlip && !slipping && a == MotionEvent.ACTION_MOVE && d > WOBBLE && d > 1.3f * Math.abs(y - slipY)) { slipping = true; MotionEvent c = MotionEvent.obtain(e); c.setAction(MotionEvent.ACTION_CANCEL); super.dispatchTouchEvent(c); c.recycle(); handler.removeCallbacks(settle); page.animate().cancel(); slid = page; under.setBackgroundColor(0xFF070708); page.setLayerType(View.LAYER_TYPE_HARDWARE, null); }
+        if (!slipping) return false; if (a == MotionEvent.ACTION_MOVE) { page.setTranslationX(Math.max(0, d - WOBBLE) * w / 1024); return true; } if (a != MotionEvent.ACTION_UP && a != MotionEvent.ACTION_CANCEL) return true;
+        slipping = maySlip = false; boolean go = a == MotionEvent.ACTION_UP && (d > Math.max(60, Math.min(225, (1024 - slipX) * .55f)) || d > 60 && d / Math.max(1, e.getEventTime() - slipAt) > .9f); page.animate().translationX(go ? w : 0).setDuration(go ? 170 : 150).withEndAction(() -> { if (go) { on(Screen.HOME); handler.postDelayed(settle, 1500); } else settle(); }); return true;
+    }
+    /** The page is back in its place. */
+    private void settle() { if (slid == null) return; handler.removeCallbacks(settle); slid.animate().cancel(); slid.setTranslationX(0); slid.setLayerType(View.LAYER_TYPE_NONE, null); ((View) slid.getParent()).setBackground(null); slid = null; }
+    private float pairX; private boolean pairs;
+    /** Two fingers to the right bring Home back, as between desktops. */
+    private boolean two(MotionEvent e) { int a = e.getActionMasked(); if (a == MotionEvent.ACTION_DOWN) pairs = false; if (a == MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount() == 2) { pairs = true; pairX = e.getX(0) + e.getX(1); MotionEvent c = MotionEvent.obtain(e); c.setAction(MotionEvent.ACTION_CANCEL); super.dispatchTouchEvent(c); c.recycle(); } if (pairs && a == MotionEvent.ACTION_MOVE && e.getPointerCount() > 1 && pairX > 0 && e.getX(0) + e.getX(1) - pairX > 200) { pairX = -1; on(Screen.HOME); } return pairs; }
     /** Without a new place for 8 seconds the speed is unknown; the driving rules stay for a minute, as in a tunnel. */
-    private void lost(boolean off) { long since = SystemClock.elapsedRealtime() - fixAt; if (!off && since <= 8000) return; Live.speed = 0; speed(UNKNOWN, screen.moving && since <= 60000); }
+    private void lost(boolean off) { if (Obd.fresh()) return; long since = SystemClock.elapsedRealtime() - fixAt; if (!off && since <= 8000) return; Live.speed = 0; speed(UNKNOWN, screen.moving && since <= 60000); }
     @Override public void onStatusChanged(String p, int s, Bundle b) { }
     @Override public void onProviderEnabled(String p) { }
     @Override public void onProviderDisabled(String p) { if (LocationManager.GPS_PROVIDER.equals(p)) lost(true); }

@@ -4,9 +4,13 @@ An open-source home screen (launcher), Spotify music player with live lyrics, an
 
 ![Custom Android car head unit launcher with a 3D Tata Altroz, weather, speed and music](images/home-day.png)
 
-| Night, with a turn coming up | Lyrics |
+| Night in Mumbai | Rain in Lonavala |
 |---|---|
-| ![Android car launcher at night with turn-by-turn directions](images/home-night.png) | ![Car music player showing live lyrics](images/lyrics.png) |
+| ![Android car launcher at night with the Mumbai Sea Link](images/home-night.png) | ![Android car launcher in the rain with the Lonavala cliffs](images/home-rain.png) |
+
+| Lyrics, in the colours of the cover | Drive screen, with an OBD2 adapter |
+|---|---|
+| ![Car music player showing live lyrics in the album's colours](images/lyrics.png) | ![OBD2 car dashboard with speed, revs, mileage, engine health and a 0 to 100 timer](images/drive.png) |
 
 **Read this first:** it was built for one car and one unit: a YT9260A with an AC8227L chip, Android 8.1, 2 GB of memory and a 1024×600 screen. It hasn't been tried on any other unit. Expect to change things, and keep a way back to the factory home screen.
 
@@ -18,13 +22,16 @@ It may help if you have a slow Android head unit and want:
 - lyrics and album art while music plays from a phone over Bluetooth
 - to send a place from Google Maps on an iPhone to the car, without CarPlay
 - internet on the head unit through the phone's Bluetooth, instead of Wi-Fi
+- an OBD2 dashboard for an ELM327 Bluetooth adapter, with mileage and fault codes in plain words
 
 It doesn't add Apple CarPlay or Android Auto.
 
 ## What it does
 
-- **Home screen:** a 3D car you can turn, which follows the time of day and the weather, with speed, trip, clock and the current song.
-- **Music:** live lyrics, album colours, a queue you can rearrange, and playlists. Swipe sideways for the next song, up or down for volume, and double-tap to pause.
+- **Home screen:** a 3D car you can turn, which follows the time of day and the weather, with speed, trip, clock and the current song. The scenery changes with where you are: Mumbai, Navi Mumbai, Lonavala, Pawna, the Western Ghats and Goa, with a sea cliff everywhere else.
+- **Three screens side by side:** Drive, Home and Music. Slide along the bottom bar to move between them.
+- **Music:** live lyrics, album colours, a queue you can rearrange, and playlists. Swipe sideways for the next song, up or down for volume, and double-tap to pause. Punjabi and Hindi lyrics can be shown in English letters, and Urdu is laid out from right to left.
+- **Drive:** speed, trips and mileage from GPS and your fill-ups. With an ELM327 adapter it adds revs, gear, live mileage, engine temperature, battery and fault codes. It only reads from the car. **It has been tested with a simulated adapter, not yet with a real one.**
 - **Directions:** search on the unit, or share a place from Google Maps on an iPhone. The unit follows the route with its own GPS. There's no moving map and no live traffic.
 - **Internet over Bluetooth:** uses the phone's shared internet with the unit's Wi-Fi off.
 - **Android phones:** a small helper app sends the song, turns and internet to the unit. **It has never been tried on a real phone.**
@@ -37,7 +44,7 @@ It doesn't add Apple CarPlay or Android Auto.
 | `phone-helper/` | The helper for an Android phone |
 | `shortcut/` | Makes the iPhone shortcut "Send to Car" |
 
-It's plain Java with no Gradle. The only library is Google's Conscrypt, fetched and checked by a script.
+It's plain Java with no Gradle, made to run smoothly on a very slow chip. The only library is Google's Conscrypt, fetched and checked by a script.
 
 ## Build it
 
@@ -52,7 +59,10 @@ Then install it on the unit with [ADB](https://developer.android.com/tools/adb):
 
 ```bash
 adb install -r -g head-unit/build/nowplaying.apk
+adb shell cmd package compile -m speed -f com.altroz.nowplaying
 ```
+
+The second command prepares the app for your unit's processor, which makes it noticeably smoother. To run the tests on your computer, use `head-unit/test.sh` after building.
 
 **Before you make it your home screen,** open it from its icon and check that your **reversing camera and phone calls** still appear over it. The home screen option is switched off in `AndroidManifest.xml` (`.AsHome`) until you turn it on.
 
@@ -86,7 +96,7 @@ The app sends these things out, with no name or account attached except Spotify'
 | [routing.openstreetmap.de](https://routing.openstreetmap.de/about.html) | Your start and destination, which it logs |
 | [Photon](https://photon.komoot.io) | What you search for, and roughly where you are |
 | [Open-Meteo](https://open-meteo.com) | Roughly where you are, for weather and air quality |
-| [LRCLIB](https://lrclib.net), Apple's iTunes search | Song and artist names |
+| [LRCLIB](https://lrclib.net), Apple's iTunes search | Song and artist names, for the current song and the next few |
 
 These are free, shared services with their own rules. Please keep requests rare, or point the app at your own servers if many people will use it.
 

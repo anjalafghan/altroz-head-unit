@@ -2,6 +2,7 @@ package com.altroz.nowplaying;
 
 import android.content.*;
 import android.location.Location;
+import java.util.Locale;
 
 /** Distance and time for the current drive. A stop of half an hour starts a new one. */
 class Trip {
@@ -19,4 +20,7 @@ class Trip {
         if (now - saved > 20000) { saved = now; Prefs.of(c).edit().putFloat("tripM", metres).putLong("tripS", seconds).putLong("tripAt", now).apply(); }
     }
     static void begin(Context c) { load(c); }
+    /** The last drive in words, as "12.4 km in 31 min", or empty if it was too short to mention or too long ago. */
+    static String last(Context c) { SharedPreferences p = Prefs.of(c); float m = p.getFloat("tripM", 0); long s = p.getLong("tripS", 0); return words(m, s, System.currentTimeMillis() - p.getLong("tripAt", 0)); }
+    static String words(float m, long s, long ago) { if (m < 800 || s < 60 || ago < 0 || ago > 5 * 86400000L) return ""; long n = s / 60; return "Last drive " + (m < 100000 ? String.format(Locale.ENGLISH, "%.1f", m / 1000) : "" + Math.round(m / 1000)) + " km in " + (n < 60 ? n + " min" : n / 60 + " h " + n % 60 + " min"); }
 }

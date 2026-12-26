@@ -18,7 +18,7 @@ class Road {
         if (w != way) { m.setScale(-1, 1, 50, 0); p.transform(m); } return shape[way] = p;
     }
     /** The arrow in a square of this size. Uses the map app's own picture when the phone sent it. */
-    static void arrow(Canvas c, Live.Turn t, float x, float y, float size, int color) {
+    static void arrow(Canvas c, Live.Turn t, float x, float y, float size, int color) { if (t.note) { Bar.icon(c, Bar.CAR, x + size / 2, y + size / 2, size / 24f, color); return; }
         if (t.icon != null && t.way == Live.UNKNOWN) { if (tint == null || tinted != color) { tinted = color; tint = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN); } pic.setColorFilter(tint); r.set(x, y, x + size, y + size); c.drawBitmap(t.icon, null, r, pic); return; }
         c.save(); c.translate(x, y); c.scale(size / 100, size / 100); line.setColor(color); if (t.way == Live.ROUND) { line.setStrokeWidth(10); line.setAlpha(Color.alpha(color) * 42 / 100); c.drawArc(26, 28, 74, 76, -72, 144, false, line); line.setAlpha(Color.alpha(color)); } line.setStrokeWidth(t.way == Live.ROUND ? 11 : 13); c.drawPath(path(t.way), line); c.restore();
     }

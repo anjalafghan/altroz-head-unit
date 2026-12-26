@@ -12,10 +12,15 @@ final class Look {
     static double light(int c) { return .2126 * part(Color.red(c)) + .7152 * part(Color.green(c)) + .0722 * part(Color.blue(c)); }
     static int mix(int a, int b, float k) { return Color.rgb(Math.round(Color.red(a) + (Color.red(b) - Color.red(a)) * k), Math.round(Color.green(a) + (Color.green(b) - Color.green(a)) * k), Math.round(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * k)); }
     /** Lightens the cover's second colour until it reads clearly on a dark page. */
-    static int lift(int accent) { for (int i = 0; i < 20 && light(accent) < .33; i++) accent = mix(accent, 0xFFFFFFFF, .08f); return accent; }
+    static int lift(int accent) { return lift(accent, .33); }
+    private static int lift(int accent, double to) { for (int i = 0; i < 30 && light(accent) < to; i++) accent = mix(accent, 0xFFFFFFFF, .08f); return accent; }
+    /** The song's name and artist, in the same colour as the bar but light enough for what lies behind them: the page's dark shade, or the blurred cover. */
+    static int name(int accent, int how, boolean blurred) { return how < 2 || accent == Base.PAPER ? ink(accent, how) : lift(accent, blurred ? .5 : .42); }
+    /** The words stay close to white whatever the bar does, so they are the easiest thing on the page to read. */
+    static int words(int accent, int how) { return ink(accent, Math.min(1, how)); }
     /** The song's light colour. 0 white, 1 white with a hint of the cover, 2 the cover's own colour. Grey covers always use white. */
     static int ink(int accent, int how) { return how == 0 || accent == Base.PAPER ? Bar.FILL : how == 1 ? mix(lift(accent), 0xFFFFFFFF, .66f) : lift(accent); }
-    static int ink(Context c) { return Prefs.num(c, INK, 1); }
+    static int ink(Context c) { return Prefs.num(c, INK, 2); }
     static boolean rich(Context c) { return Prefs.num(c, RICH, 0) == 1; }
     /** The cover's liveliest colour, for cards. Skin tones count for little, so a face does not turn everything brown. */
     static int rich(Bitmap b) {

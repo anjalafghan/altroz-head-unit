@@ -9,6 +9,7 @@ class Volume {
     private static final Handler h = new Handler(Looper.getMainLooper()); private static Context app; private static int sent = -1, goal = -1; private static boolean running, due; private static int tries; private static long last; /** The least time between two steps; the chip misses closer ones. */ private static final long GAP = 40; private static final Runnable next = Volume::next, check = Volume::check;
     /** What the sound chip reports, 0 to 30, or -1. */
     static int level(Context c) { return Settings.System.getInt(c.getContentResolver(), "McuMainVolume", -1); }
+    /** True while a change is still on its way. */ static boolean busy() { return running; }
     /** What to draw: where it is going while it changes, otherwise what the chip reports. */
     static int shown(Context c) { return running ? goal : level(c); }
     static void to(Context c, int level) { app = c.getApplicationContext(); if (!running) { sent = level(app); if (sent < 0) sent = level; } goal = Math.max(0, Math.min(Slide.TOP, level)); if (goal == sent && !running) return; running = true; tries = 0; h.removeCallbacks(check); if (!due) pace(); }

@@ -11,10 +11,18 @@ class Car extends BroadcastReceiver {
     private static final long BEAT = 30000, ASLEEP = 240000; private static Car me; private final Context app; private final Handler h = new Handler(Looper.getMainLooper()); private long beatAt, openedAt = -600000, callFrom; private boolean was; private final Runnable beat = this::beat;
 
     /** When a finger last used the home screen; whoever is already busy there is not interrupted. */ static long touchedAt;
+    private static long wokeAt = -600000; /** True once, for the first page shown after the car has woken. */ static boolean justWoke() { boolean w = SystemClock.elapsedRealtime() - wokeAt < 25000; if (w) wokeAt = -600000; return w; }
+    /** The sound link for calls and Siri. */ private static final String SOUND = "android.bluetooth.headsetclient.profile.action.AUDIO_STATE_CHANGED"; private static final Regain regain = new Regain(); private static android.media.session.MediaController player; private static final Handler later = new Handler(Looper.getMainLooper()); private static final Runnable press = Car::press;
+    /** Each page tells what the phone's music does. */
+    static void music(boolean on, android.media.session.MediaController c) { player = c; regain.playing(on, SystemClock.elapsedRealtime()); again(); }
+    /** A button was pressed on the screen. */ static void hand() { regain.hand(); later.removeCallbacks(press); }
+    private static void again() { later.removeCallbacks(press); long d = regain.due(SystemClock.elapsedRealtime()); if (d >= 0) later.postDelayed(press, d + 20); }
+    private static void press() { if (player != null && !calling() && regain.take(SystemClock.elapsedRealtime())) { log("music was cut off after the call link closed, starting it again"); try { player.getTransportControls().play(); } catch (RuntimeException e) { log("could not: " + e); } } else again(); }
+    static boolean calling() { return me != null && me.callFrom != 0; }
     /** Any page may call this; only the first call in a process does anything. */
     static void begin(Context c) { if (me == null) me = new Car(c.getApplicationContext()); }
     private Car(Context c) {
-        app = c; Post.begin(c); IntentFilter f = new IntentFilter(ON); for (String a : new String[]{OFF, CALL, CALL_LEFT, ConnectivityManager.CONNECTIVITY_ACTION}) f.addAction(a); c.registerReceiver(this, f);
+        app = c; Post.begin(c); IntentFilter f = new IntentFilter(ON); for (String a : new String[]{OFF, CALL, CALL_LEFT, SOUND, ConnectivityManager.CONNECTIVITY_ACTION}) f.addAction(a); c.registerReceiver(this, f);
         SharedPreferences p = Prefs.of(c); long now = SystemClock.elapsedRealtime(), last = p.getLong("beat", 0); was = p.getBoolean("wasPlaying", false); if (last == 0 && now > 180000) log("first run"); else if (now < last || now < 180000) wake("the unit started", 9000); else if (now - last > ASLEEP) wake("the app was closed while the car slept", 5000); p.edit().putLong("beat", now).apply(); beatAt = now; h.postDelayed(beat, BEAT);
     }
     private static void log(String s) { Log.i("NowPlaying", "car: " + s); }
@@ -22,15 +30,15 @@ class Car extends BroadcastReceiver {
     private static boolean playing() { return MainActivity.playingNow || SystemClock.elapsedRealtime() - MainActivity.playedAt < 15000; }
 
     @Override public void onReceive(Context c, Intent i) {
-        String a = String.valueOf(i.getAction()); long now = SystemClock.elapsedRealtime();
-        if (a.equals(ON)) { if (now - beatAt > 2 * BEAT) was = Prefs.of(app).getBoolean("wasPlaying", false); wake("ignition on", 4000); beatAt = now; }
-        else if (a.equals(OFF)) { was = playing(); log("ignition off, playing=" + was); Prefs.of(app).edit().putBoolean("wasPlaying", was).putLong("beat", now).apply(); }
+        String a = String.valueOf(i.getAction()); long now = SystemClock.elapsedRealtime(); if (a.equals(SOUND)) { int s = i.getIntExtra("android.bluetooth.profile.extra.STATE", -1); if (s == 2 || s == 0) { regain.link(s == 2, now); again(); } return; }
+        if (a.equals(ON)) { Obd.asleep(false); if (now - beatAt > 2 * BEAT) was = Prefs.of(app).getBoolean("wasPlaying", false); wake("ignition on", 4000); beatAt = now; }
+        else if (a.equals(OFF)) { Obd.asleep(true); was = playing(); log("ignition off, playing=" + was); Prefs.of(app).edit().putBoolean("wasPlaying", was).putLong("beat", now).apply(); }
         else if (a.equals(CALL)) { int s = stage(i); if (s == 7) back(1800); else if (callFrom == 0 && (MainActivity.inFront || now - MainActivity.leftAt < 4000)) callFrom = now; }
         else if (a.equals(CALL_LEFT)) back(1200); else h.postDelayed(Tether::letGo, 1500);
     }
     /** Opens the music page once the unit has settled, but never over the reverse camera, and only once however many signs there are. */
     private void wake(String why, long wait) {
-        long now = SystemClock.elapsedRealtime(); if (now - openedAt < 60000) return; openedAt = now; log(why + ", was playing=" + was); if (!Prefs.on(app, Prefs.START)) return;
+        long now = SystemClock.elapsedRealtime(); if (now - openedAt < 60000) return; openedAt = wokeAt = now; Obd.asleep(false); log(why + ", was playing=" + was); if (!Prefs.on(app, Prefs.START)) return;
         h.postDelayed(new Runnable() { int tries; @Override public void run() { if (touchedAt > now) { log("already in use, staying here"); return; } if (reversing() && tries++ < 40) { h.postDelayed(this, 3000); return; } Prefs.of(app).edit().putBoolean("wasPlaying", was).commit(); open(true); } }, wait);
     }
     private static boolean reversing() { try { return "1".equals(Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, "sys.xy.backcar.status")); } catch (Exception e) { return false; } }

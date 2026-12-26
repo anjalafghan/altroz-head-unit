@@ -14,7 +14,7 @@ class Island implements Part.Painter {
     private static final int DARK = 0xFF170D08, PILL = 0xFF0B0807; private static final float SMALL = 46, LARGE = 68, WIDE = 612, TOP = 14;
     private final Screen from; private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); private final TextPaint t = new TextPaint(Paint.ANTI_ALIAS_FLAG); private final RectF r = new RectF(); private final Typeface body = Typeface.create("sans-serif", 0), mid = Typeface.create("sans-serif-medium", 0), bold = Typeface.create("sans-serif", Typeface.BOLD), heavy = Typeface.create("sans-serif-black", 0);
     /** 0 small, 1 grown. */ private float grow; private boolean always = true; private Live.Turn last;
-    static final int PILL_PART = 0, GLOW = 1; /** The pill keeps its picture until something on it changes. */ final Part pill, glow; private boolean still = true;
+    static final int PILL_PART = 0, GLOW = 1; /** The pill keeps its picture until something on it changes. */ final Part pill, glow; private final Runnable shine = this::shine; private void shine() { glow.invalidate(); } private boolean still = true;
     Island(Context c, Screen from) { this.from = from; pill = new Part(c, this, PILL_PART, 170, 0, 854, 100, true); glow = new Part(c, this, GLOW, 0, 0, 1024, 600, false); glow.setVisibility(View.INVISIBLE); }
     private final android.os.Handler clock = new android.os.Handler(); private final Runnable pace = this::pace; private boolean awake, pacing; private String said = "";
     /** Only while the app is on screen. */
@@ -43,7 +43,7 @@ class Island implements Part.Painter {
     private static int fade(int col, int a) { return (Color.alpha(col) * a / 255) << 24 | col & 0xFFFFFF; }
 
     @Override public void paint(int part, Canvas c) {
-        Live.Turn turn = Live.turn(); if (part == GLOW) { if (Road.glow(c, turn, SystemClock.uptimeMillis())) glow.postInvalidateDelayed(33); return; } boolean near = turn != null && turn.soon(); if (turn != null) last = turn;
+        Live.Turn turn = Live.turn(); if (part == GLOW) { if (Road.glow(c, turn, SystemClock.uptimeMillis())) { glow.removeCallbacks(shine); glow.postDelayed(shine, 33); } return; } boolean near = turn != null && turn.soon(); if (turn != null) last = turn;
         float to = near ? 1 : 0; if (grow != to) { grow += (to - grow) * .2f; if (Math.abs(to - grow) < .008f) grow = to; if (grow == to) pill.post(this::invalidate); else pill.postInvalidateOnAnimation(); }
         Live.Turn show = turn != null ? turn : last; boolean now = near && turn.now(); float e = grow, mid = always ? 512 : 480;
         if (always || e > 0) {

@@ -51,8 +51,9 @@ abstract class Base extends View {
                 if (speed != null) { if (drag && e.getActionMasked() == MotionEvent.ACTION_UP) { speed.computeCurrentVelocity(1000); fling.fling(0, (int) scroll, 0, (int) (-speed.getYVelocity() * 600 / getHeight()), 0, 0, 0, (int) scrollMax); } speed.recycle(); speed = null; }
                 drag = false; if (still && soft(go) && Math.abs(x - pressX) < 30 && Math.abs(y - downY) < 30 && e.getEventTime() - e.getDownTime() < 350) softTap(go, x, y); else if (go != 0) tapped(go, x, y);
         }
-        invalidate(); return true;
+        touched(); return true;
     }
+    /** What a finger did shows: here the whole page is drawn again, elsewhere only the button. */ void touched() { invalidate(); }
 
     /** Spots where two quick taps pause or play. Buttons are left out, so they stay instant. */
     boolean soft(int id) { return false; }

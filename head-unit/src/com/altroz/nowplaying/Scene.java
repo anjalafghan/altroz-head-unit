@@ -15,8 +15,8 @@ class Scene extends View {
     private final Paint p = new Paint(Paint.FILTER_BITMAP_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG), dot = new Paint(Paint.ANTI_ALIAS_FLAG), comet = new Paint(Paint.ANTI_ALIAS_FLAG), bead = new Paint(Paint.ANTI_ALIAS_FLAG); private final RectF r = new RectF(); private final Path sky = new Path(); private final Matrix m = new Matrix();
     private final ExecutorService worker = Executors.newSingleThreadExecutor(x -> { Thread t = new Thread(x, "scene"); t.setPriority(Thread.NORM_PRIORITY - 1); return t; });
     private final SparseArray<Bitmap> cars = new SparseArray<>(); private final Handler main = new Handler(Looper.getMainLooper());
-    private Bitmap far, bare, fog, car, clouds, blade; private final Bitmap[] tuft = new Bitmap[TUFT.length / 3]; private String set = "", next = ""; private int want = -1, shown = -1; private boolean moving, running, loading;
-    private float angle, spin, downX, downAngle, lastX, goal, far0; private boolean held, home; private int taps; private long tapAt; private long awake; private final long began = SystemClock.uptimeMillis();
+    private Bitmap was; private long fadeAt; private Bitmap far, bare, fog, car, clouds, blade; private final Bitmap[] tuft = new Bitmap[TUFT.length / 3]; private String set = "", next = "", spot = ""; private float thick = 1; private int shown = -1; private boolean moving, running, loading;
+    private float angle, spin, downX, downAngle, lastX, goal, far0; private boolean held, home; private int taps; private long tapAt; private long awake;
     private float wind = 5, rain; private boolean storm; private float flashAt = -9, flashNext = 4; private Runnable changed;
     // Everything that moves, laid out once.
     private final float[] star = new float[200 * 2], twinkle = new float[40 * 4], leaf = new float[16 * 4], gust = new float[8 * 3], drop = new float[260 * 3], splash = new float[44 * 3], lens = new float[10 * 4], lines = new float[1200], mesh = new float[2 * 8 * 2];
@@ -27,13 +27,13 @@ class Scene extends View {
 
     Scene(Context c, Runnable changed) {
         super(c); this.changed = changed; Random q = new Random(9);
-        for (int i = 0; i < 200; i++) star(star, i * 2, q); for (int i = 0; i < 40; i++) { star(twinkle, i * 4, q); twinkle[i * 4 + 2] = q.nextFloat() * 6.28f; twinkle[i * 4 + 3] = .8f + q.nextFloat() * .9f; }
+        for (int i = 0; i < 40; i++) { twinkle[i * 4 + 2] = q.nextFloat() * 6.28f; twinkle[i * 4 + 3] = .8f + q.nextFloat() * .9f; }
         for (int i = 0; i < 16; i++) { leaf[i * 4] = q.nextFloat() * 1200; leaf[i * 4 + 1] = 150 + q.nextFloat() * 330; leaf[i * 4 + 2] = q.nextFloat() * 6.28f; leaf[i * 4 + 3] = .6f + q.nextFloat() * .8f; }
         for (int i = 0; i < 8; i++) { gust[i * 3] = q.nextFloat() * 1500; gust[i * 3 + 1] = 90 + q.nextFloat() * 360; gust[i * 3 + 2] = 120 + q.nextFloat() * 200; }
         for (int i = 0; i < 260; i++) { drop[i * 3] = q.nextFloat() * 1100; drop[i * 3 + 1] = q.nextFloat() * 640; drop[i * 3 + 2] = q.nextFloat(); }
         for (int i = 0; i < 44; i++) { splash[i * 3] = q.nextFloat() * 1024; splash[i * 3 + 1] = 385 + (float) Math.pow(q.nextFloat(), .7) * 125; splash[i * 3 + 2] = q.nextFloat(); }
         for (int i = 0; i < 10; i++) { lens[i * 4] = 350 + q.nextFloat() * 640; lens[i * 4 + 1] = 30 + q.nextFloat() * 420; lens[i * 4 + 2] = 2.5f + q.nextFloat() * 4.5f; lens[i * 4 + 3] = q.nextFloat(); }
-        sky.moveTo(0, 0); for (int i = 0; i < 128; i++) sky.lineTo(i * 8, EDGE[i] - 1); sky.lineTo(1024, EDGE[127]); sky.lineTo(1024, 0); sky.close();
+        horizon("");
         comet.setStrokeWidth(2); comet.setStrokeCap(Paint.Cap.ROUND); comet.setShader(new LinearGradient(0, 0, 120, -38, new int[]{-1, 0xB3B4C8FF, 0x00A0B9FF}, new float[]{0, .2f, 1}, Shader.TileMode.CLAMP));
         for (int i = 0; i < 34; i++) { mote[i * 4] = q.nextFloat() * 670; mote[i * 4 + 1] = 250 + q.nextFloat() * 270; mote[i * 4 + 2] = q.nextFloat() * 6.28f; mote[i * 4 + 3] = .5f + q.nextFloat() * .9f; }
         for (int i = 0; i < 9; i++) { bug[i * 4] = 425 + q.nextFloat() * 550; bug[i * 4 + 1] = 430 + q.nextFloat() * 78; bug[i * 4 + 2] = q.nextFloat() * 6.28f; bug[i * 4 + 3] = .6f + q.nextFloat() * .7f; }
@@ -41,7 +41,12 @@ class Scene extends View {
         trail.setShader(new LinearGradient(0, 0, 230, 0, new int[]{0x00FFFFFF, 0xF2FFFFFF, 0x00FFFFFF}, new float[]{0, .05f, 1}, Shader.TileMode.CLAMP)); trailWarm.setShader(new LinearGradient(0, 0, 230, 0, new int[]{0x00FFCEA0, 0xF2FFCEA0, 0x00FFCEA0}, new float[]{0, .05f, 1}, Shader.TileMode.CLAMP)); trail.setStrokeWidth(1.7f); trailWarm.setStrokeWidth(1.7f);
         bead.setShader(new RadialGradient(-.3f, -.4f, 1.35f, new int[]{0x73FFFFFF, 0x24BECDD7, 0x61141C22}, new float[]{0, .5f, 1}, Shader.TileMode.CLAMP)); line.setStrokeCap(Paint.Cap.ROUND); dot.setStrokeCap(Paint.Cap.ROUND);
     }
-    private static void star(float[] a, int k, Random q) { a[k] = q.nextFloat() * 1024; a[k + 1] = 3 + (float) Math.pow(q.nextFloat(), 1.2) * (EDGE[Math.min(127, (int) a[k] >> 3)] - 12); }
+    private static void star(float[] a, int k, Random q, float[] e) { a[k] = q.nextFloat() * 1024; a[k + 1] = 3 + (float) Math.pow(q.nextFloat(), 1.2) * Math.max(4, e[Math.min(127, (int) a[k] >> 3)] - 12); }
+    /** Where the hills or roofs of this place meet the sky: stars, comets, clouds and rays stay above it. */
+    private void horizon(String spot) {
+        float[] e = spot.isEmpty() ? null : Places.fact(spot); if (e == null) { e = new float[128]; for (int i = 0; i < 128; i++) e[i] = EDGE[i]; } sky.rewind(); sky.moveTo(0, 0); for (int i = 0; i < 128; i++) sky.lineTo(i * 8, e[i] - 1); sky.lineTo(1024, e[127]); sky.lineTo(1024, 0); sky.close();
+        Random q = new Random(9); for (int i = 0; i < 200; i++) star(star, i * 2, q, e); for (int i = 0; i < 40; i++) star(twinkle, i * 4, q, e); float[] f = spot.isEmpty() ? null : Places.fact(spot + "_fog"); thick = f == null ? 1 : f[0];
+    }
 
     /** Pictures live in graphics memory only, which halves their cost; ordinary memory is the fallback. */
     private Bitmap open(String name, boolean gpu) {
@@ -51,35 +56,57 @@ class Scene extends View {
     }
 
     /** Swaps to another time of day or weather. The old scene stays up until the new one is ready. */
-    void show(String s) {
-        if (s.equals(next)) return; next = s; int k = frame(); loading = true;
+    void show(String s) { show(s, spot); }
+    void show(String s, String place) {
+        String key = place + "|" + s; if (key.equals(next)) return; next = key; int k = frame(); loading = true;
         worker.execute(() -> {
             Art.prepare(); // First what makes the picture: sky and hills, the ledge, your car. The moving extras follow a moment later.
-            Bitmap a = open(s + "_far.jpg", true), b = open(s + "_bare.webp", true), c = open(name(s, k), true);
-            main.post(() -> { if (!s.equals(next)) return; if (a == null) { loading = false; Log.w("NowPlaying", "scene missing: " + s); if (s.length() > 5 || s.endsWith("wet") || s.endsWith("rain")) show(s.replace("wet", "").replace("rain", "")); return; } far = a; bare = b; clouds = null; Arrays.fill(tuft, null); Arrays.fill(balloon, null); set = s; cars.clear(); car = c; if (c != null) cars.put(k, c); shown = c == null ? -1 : k; want = -1; loading = false; wake(); changed.run(); });
-            Bitmap f = fog != null ? fog : open("fog.webp", true), d = s.equals("day") ? open("clouds.webp", true) : null, g = open(s + "_grass.webp", false); Bitmap[] t = new Bitmap[tuft.length], v = new Bitmap[6]; if (s.equals("dawn")) for (int i = 0; i < 6; i++) v[i] = open("balloon" + i / 2 + (i % 2 == 1 ? "_lit" : "") + ".webp", true);
+            if (!place.isEmpty()) try { Places.read(getContext().getAssets().open("home/places.txt")); } catch (IOException e) { } Bitmap own = place.isEmpty() ? null : open(place + "_" + s + ".jpg", true), a = own != null ? own : open(s + "_far.jpg", true); String real = own == null ? "" : place; Bitmap b = open(s + "_bare.webp", true), c = open(name(s, k), true);
+            main.post(() -> { if (!key.equals(next)) return; if (a != null && !real.equals(spot)) { spot = real; horizon(real); } if (a == null) { loading = false; Log.w("NowPlaying", "scene missing: " + s); if (s.length() > 5 || s.endsWith("wet") || s.endsWith("rain")) show(s.replace("wet", "").replace("rain", ""), place); return; } was = running && far != null && !moving ? far : null; fadeAt = SystemClock.uptimeMillis(); far = a; bare = b; clouds = null; Arrays.fill(tuft, null); Arrays.fill(balloon, null); set = s; batch++; cars.clear(); car = c; if (c != null) cars.put(k, c); shown = c == null ? -1 : k; loading = false; carView.invalidate(); wake(); parked(700); changed.run(); });
+            Bitmap f = fog != null ? fog : open("fog.webp", true), d = s.equals("day") && place.isEmpty() ? open("clouds.webp", true) : null, g = open(s + "_grass.webp", false); Bitmap[] t = new Bitmap[tuft.length], v = new Bitmap[6]; if (s.equals("dawn")) for (int i = 0; i < 6; i++) v[i] = open("balloon" + i / 2 + (i % 2 == 1 ? "_lit" : "") + ".webp", true);
             if (g != null) for (int i = 0; i < t.length; i++) { int w = Math.round(TUFT[i * 3 + 2] * 330), h = Math.round(TUFT[i * 3 + 2] * 230) + 18, x = Math.max(0, Math.round(TUFT[i * 3]) - w / 2), y = Math.round(TUFT[i * 3 + 1]) - h + 8 - BARE; w = Math.min(w, g.getWidth() - x); h = Math.min(h, g.getHeight() - y); if (w > 4 && h > 4 && y >= 0) t[i] = Bitmap.createBitmap(g, x, y, w, h); }
-            main.post(() -> { if (!s.equals(set) || !s.equals(next)) return; fog = f; clouds = d; System.arraycopy(t, 0, tuft, 0, t.length); System.arraycopy(v, 0, balloon, 0, 6); invalidate(); }); });
+            main.post(() -> { if (!s.equals(set) || !key.equals(next)) return; fog = f; clouds = d; System.arraycopy(t, 0, tuft, 0, t.length); System.arraycopy(v, 0, balloon, 0, 6); invalidate(); }); });
     }
-    String now() { return set; }
+    String now() { return set; } String spot() { return spot; } String key() { return spot + "|" + set; }
     void weather(float wind, float rain, boolean storm) { this.wind = wind; this.rain = rain; this.storm = storm; invalidate(); }
-    void free() { cars.clear(); car = far = bare = fog = clouds = null; Arrays.fill(tuft, null); Arrays.fill(balloon, null); set = next = ""; shown = want = -1; }
+    void free() { batch++; cars.clear(); car = far = bare = fog = clouds = null; Arrays.fill(tuft, null); Arrays.fill(balloon, null); set = next = ""; shown = -1; }
     private static String name(String s, int k) { return s + "_" + (k < 10 ? "0" : "") + k + ".webp"; }
     private int frame() { return ((Math.round(angle) % N) + N) % N; }
-    /** Shows the picture for the current angle; while one is loading the last stays up, so the finger is never held back. */
+    /** The car has its own small view, so turning it redraws nothing else; what passes in front of it has another. */
+    final View carView = new View(getContext()) { @Override protected void onDraw(Canvas c) { if (car == null) return; c.scale(getWidth() / 720f, getHeight() / 320f); p.setAlpha(255); c.drawBitmap(car, 0, 0, p); } }, front = new View(getContext()) { @Override protected void onDraw(Canvas c) { before(c); } };
+    /** All angles are opened quietly while the car is parked, nearest first, so a finger never waits for one. */
+    private final ExecutorService opener = Executors.newFixedThreadPool(2, x -> { Thread t = new Thread(() -> { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); x.run(); }, "angles"); return t; });
+    private volatile int batch; private int step = 1, late, turns; private final Runnable gather = this::gather;
+    private void gather() {
+        if (!running || moving || loading || set.isEmpty()) return; android.app.ActivityManager.MemoryInfo m = new android.app.ActivityManager.MemoryInfo(); getContext().getSystemService(android.app.ActivityManager.class).getMemoryInfo(m); step = m.availMem > 380L << 20 ? 1 : 2;
+        int mine = ++batch, at = frame(); String s = set; long from = SystemClock.elapsedRealtime(); int[] left = {0}; for (int i = 0; i <= N / 2; i++) for (int side = 1; side >= (i == 0 || i == N / 2 ? 1 : -1); side -= 2) { int k = ((at + i * side) % N + N) % N; if (k % step != 0 || cars.get(k) != null) continue; left[0]++;
+            opener.execute(() -> { if (mine != batch) return; Bitmap c = open(name(s, k), true); main.post(() -> { if (mine != batch || c == null) return; cars.put(k, c); if (--left[0] == 0) Log.i("NowPlaying", "scene: all angles ready in " + (SystemClock.elapsedRealtime() - from) + " ms"); if (held || spin != 0 || home) turn(); }); }); }
+    }
+    private void parked(long wait) { main.removeCallbacks(gather); if (running && !moving) main.postDelayed(gather, wait); }
+    private void drop() { batch++; for (int i = cars.size() - 1; i >= 0; i--) if (cars.keyAt(i) != shown) cars.removeAt(i); }
+    /** Shows the picture nearest to the current angle among those already open. Never waits. */
     private void turn() {
-        int k = frame(); if (k == shown || loading) return; Bitmap b = cars.get(k); if (b != null) { car = b; shown = k; return; }
-        if (want >= 0) return; want = k; String s = set; worker.execute(() -> { Bitmap c = open(name(s, k), true); main.post(() -> { want = -1; if (!s.equals(set) || c == null) return; keep(k, c); car = c; shown = k; invalidate(); ahead(k); }); });
+        int k = frame(), best = -1, gap = N; if (k == shown) return; for (int i = 0; i < cars.size(); i++) { int d = Math.abs(cars.keyAt(i) - k); d = Math.min(d, N - d); if (d < gap) { gap = d; best = cars.keyAt(i); } }
+        turns++; if (gap >= step) late++; if (best < 0 || best == shown) return; shown = best; car = cars.get(best); carView.invalidate();
     }
-    private int came = -1; private void ahead(int k) { int d = came < 0 ? 0 : (k - came + N + N / 2) % N - N / 2; came = k; if (d == 0 || !held && spin == 0 || want >= 0) return; int go = ((k + Integer.signum(d) * 2) % N + N) % N; if (cars.get(go) != null) return; String s = set; worker.execute(() -> { if (!s.equals(set)) return; Bitmap c = open(name(s, go), true); main.post(() -> { if (c != null && s.equals(set)) keep(go, c); }); }); }
-    /** Each picture is about 1 MB once opened, so only as many stay as the unit can spare; the ones furthest from this angle go first. */
-    private void keep(int k, Bitmap b) {
-        int room = (int) Math.max(8, Math.min(24, (Runtime.getRuntime().maxMemory() >> 20) - 56)); while (cars.size() >= room) { int far = 0, gap = -1; for (int i = 0; i < cars.size(); i++) { int d = Math.abs(cars.keyAt(i) - k); d = Math.min(d, N - d); if (d > gap) { gap = d; far = i; } } cars.removeAt(far); }
-        cars.put(k, b);
+    /** After the finger lets go the car rolls on a little, by the clock, so it takes as long on a slow screen as on a fast one. */
+    private long rolledAt; private final Runnable roll = this::roll;
+    private void roll() {
+        long now = SystemClock.uptimeMillis(); float f = Math.min(4, Math.max(.2f, (now - rolledAt) / 16.7f)); rolledAt = now;
+        if (home) { angle += (goal - angle) * (1 - (float) Math.pow(.86, f)); if (Math.abs(goal - angle) < .3f) { angle = 0; home = false; } } else if (!held && spin != 0) { angle += spin * f; spin *= (float) Math.pow(.94, f); if (Math.abs(spin) < .03f) { spin = 0; angle = Math.round(angle); } }
+        turn(); if (home || !held && spin != 0) carView.postOnAnimation(roll); else { if (turns > 0) { Log.i("NowPlaying", "scene: turned through " + turns + " pictures, " + late + " not ready"); turns = late = 0; } flow(); invalidate(); }
     }
+    private void rolling() { rolledAt = SystemClock.uptimeMillis(); carView.removeCallbacks(roll); carView.postOnAnimation(roll); }
 
-    void run(boolean on) { running = on; if (on) wake(); }
-    void moving(boolean m) { if (m == moving) return; moving = m; if (m) { held = home = false; spin = 0; for (int i = cars.size() - 1; i >= 0; i--) if (cars.keyAt(i) != shown) cars.removeAt(i); angle = 0; doing = NONE; invalidate(); } else wake(); }
+    /** One timer at a time, however often something else asks for a drawing. */
+    private final Runnable beat = () -> invalidate(); private final Clock clock = new Clock(); private boolean sliding;
+    /** Everything in the scene moves by one clock. It runs only while the scene does, so a pause of any kind ends exactly where it began. */
+    private void flow() { clock.go(running && !moving && !sliding && !turning(), SystemClock.uptimeMillis()); }
+    private boolean turning() { return held || spin != 0 || home; } private float seconds() { return (float) (clock.at(SystemClock.uptimeMillis()) / 1000); }
+    /** Holds everything exactly as it is while the desktops slide; run() lets it carry on from the same moment. */
+    void still() { sliding = true; flow(); main.removeCallbacks(beat); main.removeCallbacks(gather); batch++; }
+    void run(boolean on) { sliding = false; running = on; flow(); if (on) { wake(); parked(900); } else { main.removeCallbacks(gather); batch++; } }
+    void moving(boolean m) { if (m == moving) return; moving = m; if (m) { held = home = false; spin = 0; angle = 0; doing = NONE; flow(); main.removeCallbacks(gather); turn(); drop(); invalidate(); } else { flow(); wake(); parked(2500); } }
     void wake() { awake = SystemClock.uptimeMillis(); invalidate(); }
 
     /** What the hands on the screen ask for. */
@@ -90,40 +117,45 @@ class Scene extends View {
     @Override public boolean onTouchEvent(MotionEvent e) {
         float x = e.getX() * 1024 / getWidth(), y = e.getY() * 600 / getHeight(); int a = e.getActionMasked();
         if (a == MotionEvent.ACTION_DOWN) {
-            wake(); if (y > 512) return false; doing = NONE; far0 = 0; downX = lastX = x; downY = y; onCar = !moving && x >= 350 && x <= 905 && y >= 215; int v = hands == null ? -1 : hands.volume(); may = x >= 340 && v >= 0; if (may) slide.begin(x, y, v, true); if (onCar) { home = false; spin = 0; downAngle = angle; } requestUnbufferedDispatch(e); return true;
+            wake(); if (y > 512) return false; doing = NONE; far0 = 0; downX = lastX = x; downY = y; onCar = !moving && x >= 350 && x <= 905 && y >= 215; int v = hands == null ? -1 : hands.volume(); may = x >= 340 && v >= 0; if (may) slide.begin(x, y, v, true); if (onCar) { held = turning(); home = false; spin = 0; downAngle = angle; } requestUnbufferedDispatch(e); return true;
         }
         if (a == MotionEvent.ACTION_MOVE) {
             far0 = Math.max(far0, Math.max(Math.abs(x - downX), Math.abs(y - downY))); boolean was = slide.on(); int v = slide.level();
             if (may && (doing == NONE || doing == LOUD)) { for (int i = 0; i < e.getHistorySize(); i++) slide.move(e.getHistoricalX(0, i) * 1024 / getWidth(), e.getHistoricalY(0, i) * 600 / getHeight()); slide.move(x, y); if (slide.on()) { doing = LOUD; if (!was || slide.level() != v) hands.volume(slide.level(), false); return true; } }
-            if (doing == NONE && Math.abs(x - downX) > 18 && Math.abs(x - downX) > 1.2f * Math.abs(y - downY)) { doing = onCar ? TURN : SONG; held = onCar; }
-            if (doing == TURN && !moving) { angle = downAngle + (x - downX) * N * .9f / 1024; spin = spin * .4f + (x - lastX) * N * .9f / 1024 * .6f; lastX = x; wake(); } return true;
+            if (doing == NONE && Math.abs(x - downX) > 18 && Math.abs(x - downX) > 1.2f * Math.abs(y - downY)) { doing = onCar ? TURN : SONG; held = onCar; flow(); }
+            if (doing == TURN && !moving) { angle = downAngle + (x - downX) * N * .9f / 1024; spin = spin * .4f + (x - lastX) * N * .9f / 1024 * .6f; lastX = x; awake = SystemClock.uptimeMillis(); turn(); } return true;
         }
         boolean up = a == MotionEvent.ACTION_UP; int did = doing; doing = NONE; held = false; long t = e.getEventTime();
-        if (did == LOUD) { slide.end(); hands.volume(slide.level(), true); taps = 0; } else if (did == TURN) { spin = Math.max(-.9f, Math.min(.9f, spin)); taps = 0; } else if (did == SONG) { if (up && Math.abs(x - downX) > 64 && hands != null) hands.song(x < downX ? 1 : -1); taps = 0; }
+        if (did == LOUD) { slide.end(); hands.volume(slide.level(), true); taps = 0; } else if (did == TURN) { spin = Math.max(-.9f, Math.min(.9f, spin)); taps = 0; rolling(); } else if (did == SONG) { if (up && Math.abs(x - downX) > 64 && hands != null) hands.song(x < downX ? 1 : -1); taps = 0; }
         else if (up && far0 < 14 && t - e.getDownTime() < 300) {
             taps = t - tapAt < 400 && Math.hypot(x - tapX, y - tapY) < 90 ? taps + 1 : 1; tapAt = t; tapX = x; tapY = y; main.removeCallbacks(pause); boolean turned = frame() != 0 && onCar;
             // Only a car that has been turned needs the moment's wait, to see whether a third tap follows.
-            if (taps == 2) { if (turned) main.postDelayed(pause, 330); else pause.run(); } else if (taps >= 3) { taps = 0; home = true; goal = Math.round(angle / N) * (float) N; }
-        } else taps = 0; wake(); return true;
+            if (taps == 2) { if (turned) main.postDelayed(pause, 330); else pause.run(); } else if (taps >= 3) { taps = 0; home = true; goal = Math.round(angle / N) * (float) N; rolling(); }
+        } else taps = 0; flow(); wake(); return true;
     }
     private float tapX, tapY;
 
     @Override protected void onDraw(Canvas c) {
         if (far == null) { c.drawColor(0xFF101418); return; }
-        long ms = SystemClock.uptimeMillis(); float t = (ms - began) / 1000f, w = Math.min(1.5f, wind / 40); boolean live = running && !moving, turning = held || spin != 0 || home; pace(ms, live && !turning);
-        if (home) { angle += (goal - angle) * .14f; if (Math.abs(goal - angle) < .3f) { angle = 0; home = false; } } else if (!held && spin != 0) { angle += spin; spin *= .94f; if (Math.abs(spin) < .03f) { spin = 0; angle = Math.round(angle); } } turn();
-        c.save(); c.scale(getWidth() / 1024f, getHeight() / 600f); c.save(); c.clipRect(0, 0, 1024, ROCK); r.set(0, 0, 1024, 600); p.setAlpha(255); c.drawBitmap(far, null, r, p); boolean night = set.equals("night");
-        if (night && rain < .2f) stars(c, t);
+        long ms = SystemClock.uptimeMillis(); float t = seconds(), w = Math.min(1.5f, wind / 40); boolean live = running && !moving, turning = turning(); pace(ms, live && !turning && !sliding);
+        c.save(); c.scale(getWidth() / 1024f, getHeight() / 600f); c.save(); c.clipRect(0, 0, 1024, ROCK); r.set(0, 0, 1024, 600); p.setAlpha(255); c.drawBitmap(far, null, r, p); if (was != null) { float q = (ms - fadeAt) / 700f; if (q >= 1) was = null; else { p.setAlpha((int) (255 * (1 - q))); c.drawBitmap(was, null, r, p); p.setAlpha(255); postInvalidateOnAnimation(); } } boolean night = set.equals("night"), own = !spot.isEmpty();
+        if (night && rain < .2f) { if (own) comets(c, t); else stars(c, t); }
         if (clouds != null) { c.save(); c.clipPath(sky); strip(c, clouds, 1500, 96, -6, t * 9 * (1 + w * 5), 242); if (detail > 1) strip(c, clouds, 1050, 58, 62, t * 5.5f * (1 + w * 5), 178); c.restore(); }
         boolean alive = live && !night && rain < .2f; if (alive) lifeBehind(c, t, w);
         if (live && set.equals("duskwet")) { c.save(); c.clipPath(sky); rays(c, t, 705, 215, -2.8f, -.4f, 6, 430, 0xFFC482, .34f); c.restore(); }
-        int thick = night ? 107 : set.equals("day") ? 76 : set.equals("dusk") ? 140 : set.endsWith("rain") ? 255 : set.endsWith("wet") ? 204 : 217; float bob = (float) Math.sin(t * .17f) * 5; if (fog != null) strip(c, fog, 1500, 190, 196 + bob, t * 9 * (1 + w * 3), thick); if (fog != null && detail > 1) strip(c, fog, 2100, 230, 226 - bob, t * 15 * (1 + w * 3), thick * 7 / 10);
+        int thick = night ? 107 : set.equals("day") ? 76 : set.equals("dusk") ? 140 : set.endsWith("rain") ? 255 : set.endsWith("wet") ? 204 : 217; thick = Math.round(thick * this.thick); float bob = (float) Math.sin(t * .17f) * 5; if (own) placeLife(c, t, night, live); if (fog != null && thick > 24) strip(c, fog, 1500, 190, 196 + bob, t * 9 * (1 + w * 3), thick); if (fog != null && detail > 1 && thick > 60) strip(c, fog, 2100, 230, 226 - bob, t * 15 * (1 + w * 3), thick * 7 / 10);
         if (alive && set.equals("dawn")) rays(c, t, 1130, -70, 2.36f, 3.02f, 4, 1050, 0xFFD6B0, .50f);
-        c.restore(); p.setAlpha(255); r.set(0, BARE, 1024, 600); c.drawBitmap(bare, null, r, p); if (car != null) c.drawBitmap(car, X, Y, p);
+        c.restore(); p.setAlpha(255); r.set(0, BARE, 1024, 600); c.drawBitmap(bare, null, r, p); c.restore();
+        // While a finger turns the car everything else holds still, so the unit has only the car to draw.
+        main.removeCallbacks(beat); if (!turning && live && !sliding) { front.invalidate(); main.postDelayed(beat, ms - awake > 600000 ? 200 : ms - awake > LIVELY ? 80 : rain > .05f || wind > 9 || alive ? 33 : 45); }
+    }
+    /** Grass, rain, leaves and whatever else is nearer than the car. */
+    private void before(Canvas c) {
+        if (far == null) return; float t = seconds(), w = Math.min(1.5f, wind / 40); boolean live = running && !moving, night = set.equals("night"), alive = live && !night && rain < .2f; c.save(); c.scale(getWidth() / 1024f, getHeight() / 600f);
         if (live && rain > .45f) splashes(c, t); grass(c, live ? t : 0, live ? w : 0);
         if (live) { if (wind > 9 && rain < .6f) leaves(c, t, w); if (wind > 22) gusts(c, t); if (rain > .45f) rain(c, t); else if (rain > .05f) drizzle(c, t); if (storm) lightning(c, t); }
-        if (alive) lifeInFront(c, t, w);
-        c.restore(); if (turning) postInvalidateOnAnimation(); else if (live) postInvalidateDelayed(ms - awake > 600000 ? 200 : ms - awake > LIVELY ? 80 : rain > .05f || wind > 9 || alive ? 33 : 45);
+        if (alive) lifeInFront(c, t, w); if (welcomeAt != 0) greet(c);
+        c.restore();
     }
     /** Lowers the detail when the unit cannot keep up, and never raises it again until the page is reopened. */
     private void pace(long ms, boolean on) { long gap = ms - lastFrame; lastFrame = ms; if (!on || gap > 400 || ms - awake > LIVELY) { slow = 0; return; } slow = gap > 60 ? slow + 1 : Math.max(0, slow - 1); if (slow > 20 && detail > 1) { detail--; slow = 0; Log.i("NowPlaying", "scene: detail " + detail); } }
@@ -132,12 +164,35 @@ class Scene extends View {
     private void stars(Canvas c, float t) {
         dot.setColor(0x8CFFFFFF); dot.setStrokeWidth(1.1f); c.drawPoints(star, 0, 200 * 2, dot);
         for (int i = 0; i < 160; i += 4) { float a = (float) Math.sin(t * 1.4f + twinkle[i + 2]); if (a <= 0) continue; dot.setColor(-1); dot.setAlpha((int) (a * 255)); dot.setStrokeWidth(twinkle[i + 3] * 2); c.drawPoint(twinkle[i], twinkle[i + 1], dot); }
+        comets(c, t);
+    }
+    private void comets(Canvas c, float t) {
         for (int i = 0; i < 2; i++) { float u = t + i * 4.3f, q = u % 8 / 1.5f; if (q >= 1) continue; int k = (int) (u / 8) * 2 + i; float x = 380 + k * 331 % 600 - q * 300, y = 8 + k * 47 % 46 + q * 96; c.save(); c.clipPath(sky); c.translate(x, y); comet.setAlpha((int) (Math.sin(q * Math.PI) * 255)); c.drawLine(0, 0, 120, -38, comet); c.restore(); }
     }
     private static Paint light(int rgb, float fall) { int[] c = new int[9]; float[] f = new float[9]; for (int i = 0; i < 9; i++) { f[i] = i / 8f; c[i] = (int) (Math.pow(1 - f[i], fall) * 255) << 24 | rgb; } Paint a = new Paint(); a.setShader(new RadialGradient(0, 0, 1, c, f, Shader.TileMode.CLAMP)); a.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.ADD)); return a; }
     /** One soft sunbeam, narrow at the sun and wide at the far end, worked out once. */
     private static Bitmap beam() { int[] a = new int[256 * 96]; for (int y = 0; y < 96; y++) for (int x = 0; x < 256; x++) { double u = (x + .5) / 256, v = (y + .5) / 48 - 1, k = v / (u * .62 + .02); a[y * 256 + x] = (int) (255 * Math.exp(-k * k * 2.6) * Math.pow(1 - u, 1.25) * Math.min(1, u * 7) * Math.min(1, (1 - Math.abs(v)) * 5)) << 24 | 0xFFFFFF; } return Bitmap.createBitmap(a, 256, 96, Bitmap.Config.ARGB_8888); }
     private static float sin(float a) { return (float) Math.sin(a); }
+    private long welcomeAt; /** Headlamps and running lights swell twice, seen when the car faces the front. */ void welcome() { if (moving) return; welcomeAt = SystemClock.uptimeMillis(); front.invalidate(); }
+    private void greet(Canvas c) {
+        float q = (SystemClock.uptimeMillis() - welcomeAt) / 2600f; if (welcomeAt == 0 || q >= 1 || shown != 0) { welcomeAt = 0; return; }
+        float k = q < .28f ? sin(q / .28f * 3.1416f) * .75f : q < .36f ? 0 : sin((q - .36f) / .64f * 3.1416f); white.setAlpha((int) (185 * k)); spot(c, 748, 378, 62 * k + 8, 40 * k + 6, white); spot(c, 756, 409, 44 * k + 6, 16 * k + 4, white); red.setAlpha((int) (170 * k)); spot(c, 370, 312, 30 * k + 4, 20 * k + 3, red); front.postInvalidateOnAnimation();
+    }
+    // ---- what moves in the places: a few dots and glows, so it weighs next to nothing
+    private final Paint red = light(0xFF3020, 2.0f), white = light(0xFFF0D0, 2.2f); private final float[] glint = new float[60], at = new float[2];
+    /** A point some way along a line of points, 0 to 1. */
+    private boolean along(float[] l, float q) { int n = l.length / 2 - 1; float f = q * n; int i = Math.min(n - 1, (int) f); f -= i; at[0] = l[i * 2] + (l[i * 2 + 2] - l[i * 2]) * f; at[1] = l[i * 2 + 1] + (l[i * 2 + 3] - l[i * 2 + 1]) * f; return at[0] > 0 && at[0] < 1024; }
+    private void placeLife(Canvas c, float t, boolean night, boolean live) {
+        if (!live) return; boolean dark = night || set.startsWith("dusk") || set.endsWith("rain"); float power = night ? 1 : dark ? .55f : 0; float[] l = Places.fact(spot + "_road");
+        if (l != null) for (int i = 0; i < 14; i++) { boolean come = i % 2 == 0; float v = .011f + i % 5 * .0016f, q = (i * .0731f * (come ? 1 : 1.13f) + t * v) % 1; if (!along(l, come ? 1 - q : q)) continue;
+            if (power > 0) { Paint a = come ? white : red; a.setAlpha((int) (255 * power)); float s = come ? 5.5f : 4; spot(c, at[0], at[1], s, s, a); } dot.setColor(power > 0 ? come ? 0xFFFFF6E0 : 0xFFFF5040 : i % 3 == 0 ? 0xFFE8E8E6 : i % 3 == 1 ? 0xFF2A2E34 : 0xFF9A2A20); dot.setStrokeWidth(power > 0 ? 1.6f : 2.2f); c.drawPoint(at[0], at[1], dot); }
+        l = Places.fact(spot + "_blink"); if (l != null && dark) for (int i = 0; i < l.length / 2; i++) { float q = (float) Math.pow(Math.max(0, sin(t * 2.1f + i % 4 * .9f)), 3); if (q < .05f) continue; red.setAlpha((int) (230 * q)); spot(c, l[i * 2], l[i * 2 + 1], 7, 7, red); }
+        l = Places.fact(spot + "_train"); if (l != null) { float q = every(t, 34, 15, 30); if (q >= 0) { boolean back = round % 2 == 1; float x = -90 + (back ? 1 - q : q) * 1200, y = l[1]; for (int i = 0; i < 4; i++) { float x0 = x + i * 15.6f; dot.setColor(night ? 0xFF6A7078 : 0xFFE4E7EA); c.drawRect(x0, y - 1.5f, x0 + 15, y + 1.7f, dot); dot.setColor(dark ? 0xFFFFE2A8 : 0xFF20262C); c.drawRect(x0 + 1, y - .9f, x0 + 14, y + .3f, dot); } if (dark) { white.setAlpha(230); spot(c, back ? x : x + 62, y + .6f, 7, 5, white); } } }
+        l = Places.fact(spot + "_fire"); if (l != null && !set.equals("day")) { float f = .72f + .16f * sin(t * 9.1f) + .12f * sin(t * 14.7f + 1); glow.setAlpha((int) (255 * f * (night ? .85f : .45f))); spot(c, l[0], l[1], 19 * f, 13 * f, glow); spot(c, l[0], l[1] + 9, 10, 8 * f, glow); for (int i = 0; i < 5; i++) { float q = (t * .45f + i * .2f) % 1; dot.setColor(0xFFFFB45A); dot.setAlpha((int) (230 * (1 - q) * (night ? 1 : .5f))); dot.setStrokeWidth(1.3f); c.drawPoint(l[0] + sin(t * 1.7f + i * 2.4f) * 5 * q, l[1] - 3 - q * 26, dot); } }
+        l = Places.fact(spot + "_beam"); if (l != null && dark) { float a = t * .75f, s = (float) Math.cos(a), k = Math.abs(sin(a)); float flash = (float) Math.pow(Math.max(0, -s), 14); white.setAlpha((int) (60 + 195 * flash)); spot(c, l[0], l[1], 10 + 26 * flash, 10 + 26 * flash, white); if (k > .25f) { white.setAlpha((int) (74 * k * (night ? 1 : .5f))); float side = sin(a) > 0 ? 1 : -1; spot(c, l[0] + side * 95 * k, l[1] + 2, 95 * k, 5.5f, white); } }
+        // Sparks of light on the water.
+        l = Places.fact(spot + "_water"); if (l != null && !set.endsWith("wet") && !set.endsWith("rain")) { int k = 0; int step = (int) (t * 5); for (int i = 0; i < 30; i++) { int h = (i * 7919 + (step + i) / 5 * 104729) & 0x7FFFFFFF; float x = 330 + h % 690, y = l[0] + (h / 691 % 1000) / 1000f * (l[1] - l[0]); glint[k++] = x; glint[k++] = y; } dot.setColor(night ? 0x66BFD2F2 : set.equals("dusk") ? 0x99FFD9A0 : set.equals("dawn") ? 0x80FFE9D2 : 0x99FFFFFF); dot.setStrokeWidth(1.5f); c.drawPoints(glint, 0, k, dot); }
+    }
     private static void spot(Canvas c, float x, float y, float rx, float ry, Paint a) { c.save(); c.translate(x, y); c.scale(rx, ry); c.drawCircle(0, 0, 1, a); c.restore(); }
     /** How far through a visit something is, 0 to 1, or -1 while it is away. It comes every gap seconds and stays for len. */
     private float every(float t, float gap, float len, float off) { float u = t + off, q = u % gap / len; round = (int) (u / gap); return q < 1 ? q : -1; }
@@ -163,7 +218,7 @@ class Scene extends View {
         } else if (set.equals("day")) { q = every(t, 26, 13, 24.5f); if (q >= 0) plane(c, q, false); kite(c, t, 610, 92, 92, .5f, .36f, 0); if (w < .8f) kite(c, t, 760, 64, 56, .33f, -.44f, 2);
         } else if (set.equals("dusk")) {
             for (int i = 0; i < 160; i += 4) { if (twinkle[i + 1] > 70) continue; dot.setColor(0xFFF3E0); dot.setAlpha((int) (255 * (.3f + .55f * Math.max(0, sin(t * 1.2f + twinkle[i + 2]))) * (1 - twinkle[i + 1] / 80))); dot.setStrokeWidth(twinkle[i + 3] * 1.5f); c.drawPoint(twinkle[i], twinkle[i + 1], dot); }
-            c.save(); c.clipPath(sky); rays(c, t, 705, 215, -2.8f, -.4f, 6, 460, 0xFFBE70, .62f); c.restore(); q = every(t, 19, 14, 17.5f); if (q >= 0) flock(c, t, q, 11.5f, 92, 44, 1); q = every(t, 33, 14, 22); if (q >= 0) plane(c, q, true); }
+            c.save(); c.clipPath(sky); rays(c, t, spot.isEmpty() ? 705 : 871, spot.isEmpty() ? 215 : 150, -2.8f, -.4f, 6, 460, 0xFFBE70, spot.isEmpty() ? .62f : .40f); c.restore(); q = every(t, 19, 14, 17.5f); if (q >= 0) flock(c, t, q, 11.5f, 92, 44, 1); q = every(t, 33, 14, 22); if (q >= 0) plane(c, q, true); }
     }
     /** In front of the car. */
     private void lifeInFront(Canvas c, float t, float w) {
