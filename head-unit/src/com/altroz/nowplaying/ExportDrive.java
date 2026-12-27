@@ -21,8 +21,6 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.ScrollView;
 import android.widget.Button;
-import java.net.URL;
-import javax.net.ssl.HttpsURLConnection;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -43,12 +41,12 @@ public final class ExportDrive extends Activity implements LocationListener {
     private final JoyTrip.Stop stopGate = new JoyTrip.Stop();
     private static long quietUntil;
     static boolean quietNow() { return SystemClock.elapsedRealtime() < quietUntil; }
-    private Button export, send, quiet, read, review;
-    private LinearLayout detail;
+    private Button export, send, quiet, read, review, auto, join;
+    private LinearLayout detail, link;
     private TextView cost, summary, assumptions;
     private ProgressBar coverage;
     private TextToSpeech speech;
-    private EditText code;
+    private EditText code, once;
     private JoyTrip trip;
     private boolean sending, loaded;
     private volatile boolean closed;
@@ -79,6 +77,21 @@ public final class ExportDrive extends Activity implements LocationListener {
         b.setOnClickListener(callback);
         box.addView(b);
         return b;
+    }
+    /** A place for the twelve digits; never remembered, never offered to autofill. */
+    private EditText digits(LinearLayout box) {
+        EditText code = new EditText(this);
+        code.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        code.setFilters(new InputFilter[] { new InputFilter.LengthFilter(12) });
+        code.setSaveEnabled(false);
+        if (android.os.Build.VERSION.SDK_INT >= 26)
+            code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        code.setTextColor(0xffdbf1e4);
+        code.setHintTextColor(0xffa5bcb9);
+        code.setHint("12 digits from Joy  /  Me  /  Drives  /  Receive");
+        code.setEnabled(false);
+        box.addView(code);
+        return code;
     }
     private TextView note;
     private LocationManager gps;
@@ -114,6 +127,7 @@ public final class ExportDrive extends Activity implements LocationListener {
             if (trip == null || !stationary()) return;
             note.setText(review.getText());
             detail.setVisibility(View.VISIBLE);
+            link.setVisibility(View.GONE);
             review.setVisibility(View.GONE);
         });
         review.setVisibility(View.GONE);
@@ -132,23 +146,24 @@ public final class ExportDrive extends Activity implements LocationListener {
         assumptions = label(detail, 16, 0xffbdc2c2);
         read = action(detail, "Read distance and time aloud", v -> speak());
         label(detail, 15, SAGE).setText("Share only your own drive   /   Start, duration, distance, fuel and coverage");
-        code = new EditText(this);
-        code.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        code.setFilters(new InputFilter[] { new InputFilter.LengthFilter(12) });
-        code.setSaveEnabled(false);
-        if (android.os.Build.VERSION.SDK_INT >= 26)
-            code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        code.setTextColor(0xffdbf1e4);
-        code.setHintTextColor(0xffa5bcb9);
-        code.setHint("12 digits from Joy  /  Me  /  Drives  /  Receive");
-        code.setEnabled(false);
-        detail.addView(code);
+        code = digits(detail);
         send = action(detail, "Parked  ·  My drive  ·  Send to joy.fly.dev", v -> transfer());
         send.setBackgroundTintList(ColorStateList.valueOf(SAGE));
         send.setTextColor(DARK);
         send.setEnabled(false);
         export = action(detail, "Parked  ·  My drive  ·  Save a local file", v -> choose());
         export.setEnabled(false);
+        auto = action(layout, JoyCar.linked(this) ? "Drives send by themselves  ·  Stop" : "Send drives by themselves", v -> automatic());
+        auto.setEnabled(false);
+        link = new LinearLayout(this);
+        link.setOrientation(LinearLayout.VERTICAL);
+        link.setVisibility(View.GONE);
+        layout.addView(link);
+        label(link, 16, 0xffbdc2c2).setText("Only while your phone is connected, and Joy asks you about each drive.\nOn your phone: Joy  /  Me  /  Drives  /  Connect the car");
+        once = digits(link);
+        join = action(link, "Parked  ·  My phone  ·  Connect to joy.fly.dev", v -> connect());
+        join.setBackgroundTintList(ColorStateList.valueOf(SAGE));
+        join.setTextColor(DARK);
         setContentView(scroll);
         gps = (LocationManager) getSystemService(LOCATION_SERVICE);
         if (gps == null) { finish(); return; }
@@ -175,7 +190,6 @@ public final class ExportDrive extends Activity implements LocationListener {
         hold();
         if (stationary() && !loaded) {
             loaded = true;
-            quiet.setEnabled(true);
             new Thread(() -> {
                 String latest = null;
                 try (BufferedReader file = new BufferedReader(new InputStreamReader(
@@ -197,6 +211,46 @@ public final class ExportDrive extends Activity implements LocationListener {
         review.setEnabled(still);
         export.setEnabled(still && trip != null);
         send.setEnabled(still && trip != null);
+        auto.setEnabled(still);
+        once.setEnabled(still || !once.getText().toString().isEmpty());
+        join.setEnabled(still);
+    }
+
+    /** Starts or stops sending by itself. Stopping needs no internet: the key is simply forgotten here. */
+    private void automatic() {
+        if (!stationary() || sending) return;
+        if (JoyCar.linked(this)) { JoyCar.forget(this); stop("Drives no longer send by themselves"); return; }
+        boolean open = link.getVisibility() != View.VISIBLE;
+        link.setVisibility(open ? View.VISIBLE : View.GONE);
+        detail.setVisibility(View.GONE);
+        review.setVisibility(trip == null ? View.GONE : View.VISIBLE);
+    }
+
+    private void connect() {
+        if (sending || choosing || !stationary()) return;
+        String typed = once.getText().toString();
+        if (!typed.matches("[0-9]{12}")) { once.setError("Enter all 12 digits"); return; }
+        if (JoyCar.here(this).isEmpty()) { once.setError("Connect your phone first, by Bluetooth or hotspot"); return; }
+        silent();
+        sending = true;
+        once.setText("");
+        once.setEnabled(false);
+        join.setEnabled(false);
+        join.setText("Connecting…");
+        new Thread(() -> {
+            JoyCar.Reply r = JoyCar.post("/api/hook/drive/connect", "X-Drive-Code", typed, "{}");
+            String key = JoyTrip.key(r.text);
+            runOnUiThread(() -> {
+                // Joy has given the key once: it is kept even if this page has closed meanwhile.
+                boolean kept = r.status == 200 && key != null && JoyCar.link(getApplicationContext(), key);
+                if (closed || isFinishing()) return;
+                if (kept) { stop("Connected. New drives go to Joy by themselves."); return; }
+                sending = false;
+                join.setText("Parked  ·  My phone  ·  Connect to joy.fly.dev");
+                hold();
+                once.setError(r.status == 401 ? "Check the code or get a new one" : r.status == 200 ? "This unit could not save the link. Try again" : "Can't reach Joy. Get a new code and try again");
+            });
+        }).start();
     }
 
     private void show(String latest) {
@@ -283,30 +337,9 @@ public final class ExportDrive extends Activity implements LocationListener {
         send.setEnabled(false);
         quiet.setEnabled(false);
         send.setText("Sending…");
-        byte[] bytes = trip.payload().getBytes(StandardCharsets.UTF_8);
         new Thread(() -> {
-            HttpsURLConnection conn = null;
-            int status = 0;
-            try {
-                conn = (HttpsURLConnection) new URL("https://joy.fly.dev/api/hook/drive").openConnection();
-                conn.setInstanceFollowRedirects(false);
-                conn.setUseCaches(false);
-                conn.setRequestMethod("POST");
-                conn.setConnectTimeout(6000);
-                conn.setReadTimeout(8000);
-                conn.setRequestProperty("Content-Type", "application/json");
-                conn.setRequestProperty("X-Drive-Code", key);
-                conn.setFixedLengthStreamingMode(bytes.length);
-                conn.setDoOutput(true);
-                if (closed) return;
-                try (OutputStream out = conn.getOutputStream()) { out.write(bytes); }
-                status = conn.getResponseCode();
-            } catch (IOException | RuntimeException ignored) {
-                // No automatic retry. The phone may have received the summary.
-            } finally {
-                if (conn != null) conn.disconnect();
-            }
-            final int result = status;
+            if (closed) return;
+            final int result = JoyCar.post("/api/hook/drive", "X-Drive-Code", key, trip.payload()).status;
             runOnUiThread(() -> {
                 if (closed || isFinishing()) return;
                 if (result == 204) { stop("Sent. Review and save on your phone."); return; }
@@ -361,6 +394,7 @@ public final class ExportDrive extends Activity implements LocationListener {
         closed = true;
         silent();
         if (code != null) code.setText("");
+        if (once != null) once.setText("");
         if (!choosing) finish();
         super.onPause();
     }

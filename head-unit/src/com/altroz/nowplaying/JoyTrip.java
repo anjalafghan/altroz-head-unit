@@ -61,6 +61,24 @@ final class JoyTrip {
             return last - first >= 5000 && now >= last && now - last < 3000;
         }
     }
+    static final int DONE = 0, LATER = 1, UNLINKED = 2;
+    /** What an answer from Joy means for a drive sent by itself. One it finds wrong is not tried for ever. */
+    static int after(int status) {
+        return status == 204 || status == 400 || status == 422 ? DONE : status == 401 ? UNLINKED : LATER;
+    }
+    /** One of the phones that made the link is here. */
+    static boolean together(java.util.Set<String> linked, java.util.Set<String> here) {
+        for (String s : here) if (linked.contains(s)) return true;
+        return false;
+    }
+    /** A Wi-Fi name as Android tells it, or null when it does not know. */
+    static String wifi(String ssid) {
+        return ssid == null || ssid.isEmpty() || ssid.equals("\"\"") || ssid.equals("<unknown ssid>") || ssid.equals("0x") ? null : ssid;
+    }
+    /** The key out of Joy's answer, or null. */
+    static String key(String answer) {
+        return answer != null && answer.trim().matches("\"[A-Za-z0-9_-]{43}\"") ? answer.trim().substring(1, 44) : null;
+    }
     static String greeting(int hour) {
         if (hour < 4) return "Welcome";
         if (hour < 12) return "Good morning";
