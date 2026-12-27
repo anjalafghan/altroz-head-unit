@@ -24,6 +24,18 @@ final class JoyTrip {
                 || t.started < 1577836800000L || t.fuel > 10000000 || (t.covered == 0 && t.fuel > 0)) return null;
         return t;
     }
+    // Same one-rounding rule as Joy. The launcher estimates uncovered stretches at 14 km/L.
+    long fuelPaise(int pricePaise) {
+        if (pricePaise < 5000 || pricePaise > 20000) return -1;
+        long units = fuel * 14000L + (metres - covered) * 10000L;
+        return (units * pricePaise + 70000000L) / 140000000L;
+    }
+    String readout() {
+        return String.format(Locale.ENGLISH, "Last completed drive. %.1f kilometres. %d active minutes. ",
+                metres / 1000.0, Math.round(seconds / 60.0))
+                + (covered == 0 ? "No fuel readings." : "Fuel readings covered "
+                + (100 * covered / metres) + " percent of the distance.");
+    }
     String localCopy() {
         return String.format(Locale.ROOT, "%d,%d,%.3f,%.4f,%d,0,-1%n", started, seconds,
                 BigDecimal.valueOf(metres, 3), BigDecimal.valueOf(fuel, 4), covered);

@@ -11,7 +11,11 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.view.WindowManager;
+import android.speech.tts.TextToSpeech;
 import android.text.InputFilter;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.widget.ProgressBar;
 import android.text.InputType;
 import android.view.View;
 import android.widget.EditText;
@@ -39,7 +43,11 @@ public final class ExportDrive extends Activity implements LocationListener {
     private final JoyTrip.Stop stopGate = new JoyTrip.Stop();
     private static long quietUntil;
     static boolean quietNow() { return SystemClock.elapsedRealtime() < quietUntil; }
-    private Button export, send, quiet;
+    private Button export, send, quiet, read, review;
+    private LinearLayout detail;
+    private TextView cost, summary, assumptions;
+    private ProgressBar coverage;
+    private TextToSpeech speech;
     private EditText code;
     private JoyTrip trip;
     private boolean sending, loaded;
@@ -50,10 +58,22 @@ public final class ExportDrive extends Activity implements LocationListener {
     private boolean stationary() {
         return !closed && !isFinishing() && !interrupted() && stopGate.ready(SystemClock.elapsedRealtime());
     }
+    private static final int SAGE = 0xffb5d8cd, INK = 0xfffaf9f5, DARK = 0xff101315;
+    private TextView label(LinearLayout box, int size, int colour) {
+        TextView line = new TextView(this);
+        line.setTextSize(size);
+        line.setTextColor(colour);
+        line.setPadding(4, 4, 4, 4);
+        box.addView(line);
+        return line;
+    }
     private Button action(LinearLayout box, String title, View.OnClickListener callback) {
         Button b = new Button(this);
         b.setAllCaps(false);
-        b.setTextSize(18);
+        b.setTextSize(17);
+        b.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_enabled},{}},
+                new int[]{INK,0xff838888}));
+        b.setBackgroundTintList(ColorStateList.valueOf(0xff253032));
         b.setMinHeight((int)(52 * getResources().getDisplayMetrics().density));
         b.setText(title);
         b.setOnClickListener(callback);
@@ -74,23 +94,44 @@ public final class ExportDrive extends Activity implements LocationListener {
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(40, 20, 40, 20);
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(0xff0c1213);
+        scroll.setBackgroundColor(DARK);
         scroll.addView(layout);
         LinearLayout top = new LinearLayout(this);
         layout.addView(top);
-        action(top, "Back", v -> finish());
+        TextView brand = label(top, 25, SAGE);
+        brand.setText("joy");
+        brand.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        action(top, "Close", v -> finish());
         quiet = action(top, quietNow() ? "End quiet ride" : "Quiet ride  ·  2 hours", v -> {
             if (!stationary()) return;
             quietUntil = quietNow() ? 0 : SystemClock.elapsedRealtime() + 7200000L;
             finish();
         });
         quiet.setEnabled(false);
-        note = new TextView(this);
-        note.setTextSize(21);
-        note.setTextColor(0xffdbf1e4);
-        note.setPadding(0, 16, 0, 16);
-        note.setText("Joy   /   Park safely first. Waiting for a stationary GPS fix…");
-        layout.addView(note);
+        note = label(layout, 19, INK);
+        note.setText("Park safely first. Waiting for a stationary GPS fix…");
+        review = action(layout, "Review last completed drive", v -> {
+            if (trip == null || !stationary()) return;
+            note.setText(review.getText());
+            detail.setVisibility(View.VISIBLE);
+            review.setVisibility(View.GONE);
+        });
+        review.setVisibility(View.GONE);
+        detail = new LinearLayout(this);
+        detail.setOrientation(LinearLayout.VERTICAL);
+        detail.setVisibility(View.GONE);
+        layout.addView(detail);
+        cost = label(detail, 48, INK);
+        cost.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        summary = label(detail, 19, INK);
+        coverage = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        coverage.setProgressTintList(ColorStateList.valueOf(SAGE));
+        coverage.setMax(1000);
+        coverage.setIndeterminate(false);
+        detail.addView(coverage, new LinearLayout.LayoutParams(-1, 24));
+        assumptions = label(detail, 16, 0xffbdc2c2);
+        read = action(detail, "Read distance and time aloud", v -> speak());
+        label(detail, 15, SAGE).setText("Share only your own drive   /   Start, duration, distance, fuel and coverage");
         code = new EditText(this);
         code.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         code.setFilters(new InputFilter[] { new InputFilter.LengthFilter(12) });
@@ -101,10 +142,12 @@ public final class ExportDrive extends Activity implements LocationListener {
         code.setHintTextColor(0xffa5bcb9);
         code.setHint("12 digits from Joy  /  Me  /  Drives  /  Receive");
         code.setEnabled(false);
-        layout.addView(code);
-        send = action(layout, "Parked  ·  My drive  ·  Send to joy.fly.dev", v -> transfer());
+        detail.addView(code);
+        send = action(detail, "Parked  ·  My drive  ·  Send to joy.fly.dev", v -> transfer());
+        send.setBackgroundTintList(ColorStateList.valueOf(SAGE));
+        send.setTextColor(DARK);
         send.setEnabled(false);
-        export = action(layout, "Parked  ·  My drive  ·  Save a local file", v -> choose());
+        export = action(detail, "Parked  ·  My drive  ·  Save a local file", v -> choose());
         export.setEnabled(false);
         setContentView(scroll);
         gps = (LocationManager) getSystemService(LOCATION_SERVICE);
@@ -117,6 +160,7 @@ public final class ExportDrive extends Activity implements LocationListener {
 
     @Override public void onLocationChanged(Location fix) {
         if (choosing || isFinishing()) return;
+        if (speech != null && Live.turn() != null) silent();
         long now = SystemClock.elapsedRealtime();
         long at = fix.getElapsedRealtimeNanos() / 1000000L;
         if (interrupted() || !fix.hasSpeed() || !fix.hasAccuracy()
@@ -151,19 +195,75 @@ public final class ExportDrive extends Activity implements LocationListener {
         }
         SimpleDateFormat fmt = new SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.ENGLISH);
         fmt.setTimeZone(TimeZone.getTimeZone("Asia/Kolkata"));
-        note.setText("Last completed   /   " + fmt.format(new Date(trip.started)) + " IST\n"
-                + String.format(Locale.ROOT, "%.2f km     %d min     %.0f%% fuel coverage",
-                    trip.metres / 1000.0, Math.round(trip.seconds / 60.0), 100.0 * trip.covered / trip.metres)
-                + "\nShare start, duration, distance, fuel and coverage only.");
+        note.setText("Use only when safely parked");
+        review.setText("Review drive   ·   " + fmt.format(new Date(trip.started)) + " IST");
+        int rate = Math.round(Drives.price() * 100);
+        long amount = trip.fuelPaise(rate);
+        cost.setText(amount < 0 ? "Check fuel price" : String.format(Locale.ROOT, "₹%.2f", amount / 100.0));
+        summary.setText(String.format(Locale.ROOT, "%.2f km   ·   %d active min   ·   Fuel estimate",
+                    trip.metres / 1000.0, Math.round(trip.seconds / 60.0)));
+        coverage.setProgress((int)(1000 * trip.covered / trip.metres));
+        assumptions.setText(String.format(Locale.ROOT, "%d%% fuel coverage   ·   ₹%.2f/L in Setup",
+                100 * trip.covered / trip.metres, rate / 100.0)
+                + (trip.covered < trip.metres ? "   ·   Rest at 14 km/L" : ""));
+        review.setVisibility(View.VISIBLE);
         export.setEnabled(true);
         code.setEnabled(true);
         send.setEnabled(true);
+    }
+
+    // Opt-in readout only. No microphone, account data, money or place names.
+    private void speak() {
+        if (!stationary() || sending || choosing || Live.turn() != null || quietNow()) {
+            Toast.makeText(this, "Unavailable during guidance or quiet ride", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (speech != null) { silent(); return; }
+        read.setText("Stop reading");
+        try {
+            speech = new TextToSpeech(this, status -> handler.post(() -> ready(status)));
+        } catch (RuntimeException unavailable) { noVoice(); }
+    }
+    private void ready(int status) {
+        if (speech == null) return;
+        if (!stationary() || sending || choosing || Live.turn() != null) { silent(); return; }
+        try {
+            if (status == TextToSpeech.SUCCESS && speech.getVoices() != null) {
+                for (android.speech.tts.Voice voice : speech.getVoices()) {
+                    if (voice.isNetworkConnectionRequired() || !"en".equals(voice.getLocale().getLanguage())
+                            || voice.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
+                    if (speech.setVoice(voice) != TextToSpeech.SUCCESS || !voice.equals(speech.getVoice())) continue;
+                    if (speech.speak(trip.readout(), TextToSpeech.QUEUE_FLUSH, null, "drive") == TextToSpeech.SUCCESS) {
+                        handler.postDelayed(endSpeech, 15000);
+                        return;
+                    }
+                    break;
+                }
+            }
+        } catch (RuntimeException unavailable) { /* Some head units have no working engine. */ }
+        noVoice();
+    }
+    private final Runnable endSpeech = this::silent;
+    private void silent() {
+        handler.removeCallbacks(endSpeech);
+        if (speech != null) {
+            speech.stop();
+            speech.shutdown();
+            speech = null;
+        }
+        if (read != null) read.setText("Read distance and time aloud");
+    }
+    private void noVoice() {
+        silent();
+        read.setText("Offline English voice unavailable");
+        read.setEnabled(false);
     }
 
     private void transfer() {
         if (trip == null || choosing || sending || !stationary()) return;
         String key = code.getText().toString();
         if (!key.matches("[0-9]{12}")) { code.setError("Enter all 12 digits"); return; }
+        silent();
         sending = true;
         code.setText("");
         code.setEnabled(false);
@@ -212,6 +312,7 @@ public final class ExportDrive extends Activity implements LocationListener {
 
     private void choose() {
         if (trip == null || choosing || sending || !stationary()) return;
+        silent();
         choosing = true;
         export.setEnabled(false);
         try {
@@ -248,6 +349,7 @@ public final class ExportDrive extends Activity implements LocationListener {
     @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
     @Override protected void onPause() {
         closed = true;
+        silent();
         if (code != null) code.setText("");
         if (!choosing) finish();
         super.onPause();

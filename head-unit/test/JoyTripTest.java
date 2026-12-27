@@ -6,6 +6,12 @@ public final class JoyTripTest {
         String line = "1700000000000,3480,24.000,1.0000,14000,64,82";
         JoyTrip t = JoyTrip.parse(line);
         check(t != null && t.covered == 14000 && t.fuel == 10000 && t.metres == 24000);
+        check(t.fuelPaise(10500) == 18000 && t.fuelPaise(0) == -1);
+        check(t.readout().contains("58 active minutes") && !t.readout().contains("170000"));
+        JoyTrip gps = JoyTrip.parse("1700000000000,800,14.000,0.0000,0,0,-1");
+        check(gps.fuelPaise(10150) == 10150 && gps.readout().contains("No fuel readings"));
+        check(JoyTrip.parse("1700000000000,20,0.500,0.0001,500,0,-1").fuelPaise(5000) == 1);
+        check(JoyTrip.parse("1700000000000,20,10000.000,1000.0000,1,0,-1").fuelPaise(20000) == 34285713L);
         check(t.payload().equals("{\"started_ms\":1700000000000,\"distance_m\":24000,\"active_s\":3480,\"covered_m\":14000,\"fuel_tenth_ml\":10000}"));
         check(t.localCopy().trim().equals("1700000000000,3480,24.000,1.0000,14000,0,-1"));
         check(JoyTrip.parse(line+",0,0,0,0") == null && JoyTrip.parse(null) == null);
