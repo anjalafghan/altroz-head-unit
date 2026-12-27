@@ -20,7 +20,9 @@ class Drives {
         if (o != null) { if (gap >= 0 && gap < PAUSE) { e.resume(o.at, o.seconds, o.km * 1000, o.litres, o.fuelled, o.top, s.split(",")); movedAt = System.currentTimeMillis(); } else keep(o); }
     }
     private static String line() { return String.format(Locale.ROOT, "%d,%d,%.3f,%.4f,%.0f,%.0f,%d,%d,%d,%d,%d", e.begunAt, e.seconds, e.metres / 1000, e.litres, e.fuelled, e.top, e.score(), e.hardGo, e.hardStop, e.idle, e.revved); }
-    private static void keep(One o) { p().edit().remove("driveNow").apply(); if (o.km < .5f) return; all.add(o); while (all.size() > 400) all.remove(0); try (FileWriter w = new FileWriter(new File(app.getFilesDir(), file))) { for (One x : all) w.write(String.format(Locale.ROOT, "%d,%d,%.3f,%.4f,%.0f,%.0f,%d\n", x.at, x.seconds, x.km, x.litres, x.fuelled, x.top, x.score)); } catch (IOException x) { } }
+    /** A finished drive as the file keeps it. */
+    static String row(One x) { return String.format(Locale.ROOT, "%d,%d,%.3f,%.4f,%.0f,%.0f,%d", x.at, x.seconds, x.km, x.litres, x.fuelled, x.top, x.score); }
+    private static void keep(One o) { p().edit().remove("driveNow").apply(); if (o.km < .5f) return; all.add(o); while (all.size() > 400) all.remove(0); try (FileWriter w = new FileWriter(new File(app.getFilesDir(), file))) { for (One x : all) w.write(row(x) + "\n"); } catch (IOException x) { } }
 
     /** Once a second, on the main thread. */
     static void second() {

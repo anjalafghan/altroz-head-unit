@@ -97,5 +97,5 @@ class Obd {
 
     private static volatile boolean told; private static void tell() { if (told) return; told = true; main.postDelayed(() -> { told = false; for (Seen s : new ArrayList<>(watchers)) s.engine(); }, eager ? 30 : 200); }
     /** Bookkeeping, once a second. */
-    private static final Runnable second = new Runnable() { @Override public void run() { main.postDelayed(this, 1000); if (!asleep) start(); Drives.second(); } };
+    private static final Runnable second = new Runnable() { @Override public void run() { main.postDelayed(this, 1000); if (!asleep) start(); Drives.second(); JoyCar.second(app); } };
 }

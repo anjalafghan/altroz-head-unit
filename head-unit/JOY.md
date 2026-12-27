@@ -9,7 +9,16 @@ Open **Trip → Joy** while safely parked. A fresh GPS fix showing low speed for
 - **Offline** — Save a local file to private media. On a phone or computer open Joy → Me → Drives → Import file. The copy is plaintext. Delete it after review. If GPS or the Android document picker is unavailable, enter the drive manually in Joy.
 - **Online** — With the matching Joy backend deployed, choose Me → Drives → Receive on your phone. Enter the 12 digits from your own screen into the parked launcher within five minutes. Check the destination before sending. Review and save on the phone. If the connection drops, check whether the phone received it before trying again. This feature only supports joy.fly.dev.
 
-Sending explicitly posts one summary to `https://joy.fly.dev/api/hook/drive` with an `X-Drive-Code` header. It contains start time (Unix milliseconds), active seconds, distance and fuel coverage (metres), and fuel (tenths of a millilitre). No route, peak speed, score, identity, account token or ledger data is in the payload. The file uses 0 and -1 placeholders for the final two columns. No automatic uploads or retry queue. Closing the screen cannot retract an already dispatched request. Existing launcher data collection is independent.
+Sending explicitly posts one summary to `https://joy.fly.dev/api/hook/drive` with an `X-Drive-Code` header. It contains start time (Unix milliseconds), active seconds, distance and fuel coverage (metres), and fuel (tenths of a millilitre). No route, peak speed, score, identity, account token or ledger data is in the payload. The file uses 0 and -1 placeholders for the final two columns. This is the one-drive way; it never retries. Closing the screen cannot retract an already dispatched request. Existing launcher data collection is independent.
+
+## Sending by itself
+
+**Send drives by themselves** connects the car to one Joy account, once. On the phone open Joy → Me → Drives → Connect the car, and type its five-minute code here while your phone is connected by Bluetooth or its hotspot.
+
+- The code is exchanged for a key kept in the app's private settings. It can hand over drives and nothing else. Stop forgets it here; Disconnect the car in Joy makes it worthless.
+- Only drives that finish after connecting are sent, oldest first, and only while the phone that made the connection is connected again. Another phone sends nothing. The launcher finishes a drive after ten minutes parked or at the next start, so most arrive then.
+- Joy asks "Was this you?" about each one and saves nothing before the answer: the car cannot tell who drove.
+- No answer or a busy server is tried again later. A drive Joy finds wrong is skipped, and a refused key is forgotten.
 
 ## Verification
 

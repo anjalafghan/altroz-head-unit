@@ -35,6 +35,14 @@ public final class JoyTripTest {
         check(!gate.accept(9100, 6100, 0, 10));
         check(gate.accept(9100, 9100, 0, 10) && !gate.ready(9100));
         check(!gate.accept(9200, 9100, 0, 10));
+        java.util.Set<String> mine = new java.util.HashSet<>(java.util.Arrays.asList("bluetooth 1", "wifi \"My phone\""));
+        check(JoyTrip.together(mine, java.util.Collections.singleton("bluetooth 1")) && JoyTrip.together(mine, mine));
+        check(!JoyTrip.together(mine, java.util.Collections.singleton("bluetooth 2")) && !JoyTrip.together(mine, java.util.Collections.<String>emptySet()));
+        check(JoyTrip.wifi("<unknown ssid>") == null && JoyTrip.wifi(null) == null && JoyTrip.wifi("\"My phone\"").equals("\"My phone\""));
+        check(JoyTrip.after(204) == JoyTrip.DONE && JoyTrip.after(422) == JoyTrip.DONE && JoyTrip.after(401) == JoyTrip.UNLINKED);
+        for (int later : new int[]{0, 409, 429, 500, 503}) check(JoyTrip.after(later) == JoyTrip.LATER);
+        String k = new String(new char[43]).replace('\0', 'a');
+        check(k.equals(JoyTrip.key("\"" + k + "\"")) && JoyTrip.key("\"short\"") == null && JoyTrip.key("") == null && JoyTrip.key("<html>") == null);
         System.out.println("JoyTripTest passed");
     }
 }
