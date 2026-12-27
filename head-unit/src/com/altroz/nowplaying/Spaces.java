@@ -49,6 +49,8 @@ class Spaces extends FrameLayout {
         if (Math.abs(at - goal) < .0012f && Math.abs(speed) < .05f || goal < 0 && at < -.93f) { running = false; at = goal; if (goal < 0) { place(); host.music(); return; } space = (int) goal; settle(); return; } place(); postOnAnimation(step);
     }
     private void place() { int w = getWidth(); home.setTranslationX(at * w); dash.setTranslationX((at - 1) * w); }
+    /** The first jump comes before the page has a width, which left the Drive screen lying over Home instead of beside it. */
+    @Override protected void onSizeChanged(int w, int h, int ow, int oh) { super.onSizeChanged(w, h, ow, oh); place(); }
     private void settle() { armed = false; place(); View on = space == 0 ? home : dash; on.setVisibility(VISIBLE); layer(on, false); aside(space == 0 ? dash : home); host.arrived(space); }
     /** What lies between and behind the desktops while they move. */
     @Override protected void dispatchDraw(Canvas c) { if (at != 0 && at != 1) c.drawColor(0xFF070708); super.dispatchDraw(c); }

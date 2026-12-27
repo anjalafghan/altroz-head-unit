@@ -11,7 +11,7 @@ import java.util.*;
  *  The arc is two finished pictures, one dark and one lit; moving it only changes where the lit one is cut off, which costs the unit almost nothing. */
 class Dash extends Base implements Part.Painter {
     static final int DRIVE = 0, TRIP = 1, HEALTH = 2, SPORT = 3, SETUP = 4; private static final String[] FACES = {"Drive", "Trip", "Health", "Sport"};
-    static final int FACE = 801, FIND = 810, FORGET = 811, DEVICE = 820, PRICE = 830, LITRES = 832, FULL = 834, PART = 835, SERVICE = 836, SONG = 840, MIC = 841, CHECK = 842, RESET = 843;
+    static final int FACE = 801, FIND = 810, FORGET = 811, DEVICE = 820, PRICE = 830, LITRES = 832, FULL = 834, PART = 835, SERVICE = 836, SONG = 840, MIC = 841, CHECK = 842, RESET = 843, JOY = 844;
     private static final int BG = 0xFF0C0C0D, GROOVE = 0xFF272726, CARD = 0xFF19191A, INK = 0xFFF3EFE8, SOFT = 0xFFABA79F, AMBER = Road.AMBER, RED = 0xFFFF5244, GREEN = 0xFF86D6A4; private static final float R = 910, CX = 512, CY = 994, THICK = 30, SWEEP = 31.2f;
     private static final int HEAD = 0, BODY = 1, ARC = 2, NUMBER = 3; final Part[] parts = {new Part(getContext(), this, HEAD, 0, 0, 1024, 72, true), new Part(getContext(), this, BODY, 0, 72, 1024, 512, true), new Part(getContext(), this, ARC, 24, 78, 1000, 244, false), new Part(getContext(), this, NUMBER, 300, 172, 724, 404, true)};
     private final Typeface cond = Typeface.create("sans-serif-condensed", Typeface.BOLD), mid = Typeface.create("sans-serif-medium", 0), bold = Typeface.create("sans-serif", Typeface.BOLD), plain = Typeface.create("sans-serif", 0); private final Engine e = Obd.engine; private final SimpleDateFormat day = new SimpleDateFormat("d MMM", Locale.ENGLISH);
@@ -39,7 +39,7 @@ class Dash extends Base implements Part.Painter {
     private static boolean digits(String s) { return !s.isEmpty() && Character.isDigit(s.charAt(0)); }
     private String body() {
         String s = face + "|" + Obd.state + title + artist + on + (cover == null ? 0 : cover.hashCode()) + engineArc;
-        if (face == DRIVE) return s + now() + average() + range() + km(e.metres) + rupees(e.litres) + degrees() + volts() + heading + Math.round(e.top) + coldEnd() + minutes(); if (face == TRIP) return s + km(e.metres) + average() + rupees(e.litres) + e.score() + Drives.all.size() + minutes() + Math.round(e.top);
+        if (face == DRIVE) return s + now() + average() + range() + km(e.metres) + rupees(e.litres) + degrees() + volts() + heading + Math.round(e.top) + coldEnd() + minutes(); if (face == TRIP) return s + moving + km(e.metres) + average() + rupees(e.litres) + e.score() + Drives.all.size() + minutes() + Math.round(e.top);
         if (face == HEALTH) return s + Obd.faults + Obd.maybe + Obd.scanned + degrees() + volts() + e.battery(SystemClock.elapsedRealtime()) + mix() + Math.round(Drives.service() / 10); if (face == SPORT) return s + e.race + Math.round(e.throttle) + Math.round(e.load) + Math.round(e.map / 2) + Math.round(e.pull * 4) + lights() + timer() + speed + e.best60 + e.best100;
         return s + Obd.name + found.size() + pair.said + Drives.price() + litres + Drives.service() + Drives.left() + e.correction + Obd.perSecond;
     }
@@ -83,7 +83,7 @@ class Dash extends Base implements Part.Painter {
     private void heads() { float x = 28; for (int i = 0; i < 4; i++) { float w = wide(FACES[i], 21, bold) + 30; zone(FACE + i, x - 1, 8, w + 2, 56); x += w + 2; } zone(FACE + SETUP, x, 8, 60, 56); }
     /** Touch places follow the face that is open. */
     private void places() {
-        hit.clear(); heads(); if (face == DRIVE) { zone(SONG, 36, 422, 330, 84); zone(MIC, 926, 428, 90, 78); if (!linked()) zone(FACE + 10, 690, 250, 310, 130); } else if (face == HEALTH) { zone(CHECK, 40, 440, 230, 60); zone(SERVICE + 10, 560, 408, 430, 70); } else if (face == SPORT) zone(RESET, 44, 440, 220, 60);
+        hit.clear(); heads(); if (face == DRIVE) { zone(SONG, 36, 422, 330, 84); zone(MIC, 926, 428, 90, 78); if (!linked()) zone(FACE + 10, 690, 250, 310, 130); } else if (face == TRIP && !moving) zone(JOY, 40, 372, 452, 122); else if (face == HEALTH) { zone(CHECK, 40, 440, 230, 60); zone(SERVICE + 10, 560, 408, 430, 70); } else if (face == SPORT) zone(RESET, 44, 440, 220, 60);
         else if (face == SETUP) { zone(FIND, 40, 430, 210, 62); zone(FORGET, 262, 430, 190, 62); for (int i = 0; i < Math.min(4, found.size()); i++) zone(DEVICE + i, 40, 176 + i * 60, 430, 58); for (int i = 0; i < 2; i++) { zone(PRICE + i, 836 + i * 78, 96, 74, 62); zone(LITRES + i, 836 + i * 78, 182, 74, 62); zone(SERVICE + i, 836 + i * 78, 354, 74, 62); } zone(FULL, 536, 262, 220, 62); zone(PART, 768, 262, 222, 62); }
     }
 
@@ -113,7 +113,12 @@ class Dash extends Base implements Part.Painter {
     private void trip(Canvas c) {
         word(c, "This drive", 44, 116, 20, SOFT, mid); figure(c, km(e.metres), "km", 44, 200, 92, INK); int v = mean(); word(c, minutes() + (v < 0 ? "" : ",  " + v + " km/h on average") + (e.top < 3 ? "" : ",  top " + Math.round(e.top)), 44, 236, 19.5f, SOFT, mid);
         word(c, "Mileage", 44, 292, 18.5f, SOFT, mid); figure(c, average(), "km/l", 44, 342, 50, INK); word(c, "Fuel cost", 268, 292, 18.5f, SOFT, mid); figure(c, rupees(e.litres), "", 268, 342, 50, INK);
-        int s = e.score(); box(c, 40, 372, 452, 122, 22, CARD); word(c, "Smooth driving", 60, 408, 18.5f, SOFT, mid); String z = s < 0 ? "–" : "" + s; word(c, z, 60, 470, 62, s < 0 ? SOFT : s >= 85 ? GREEN : s >= 65 ? AMBER : RED, cond); float x = 82 + wide(z, 62, cond); word(c, s < 0 ? "Shows after two kilometres" : e.tip(), x, 446, 20, INK, bold); word(c, s < 0 ? "" : e.hardGo + " hard starts, " + e.hardStop + " hard stops", x, 473, 18, SOFT, mid);
+        if (!moving) {
+            box(c, 40, 372, 452, 122, 22, CARD);
+            word(c, "Joy", 60, 420, 32, GREEN, bold);
+            if (e.score() >= 0) ends(c, "Smooth driving  " + e.score(), 472, 418, 18, SOFT, mid);
+            word(c, "Export drive   ·   Quiet ride", 60, 462, 20, INK, mid);
+        }
         // The last twelve drives
         List<Drives.One> l = Drives.all; int n = Math.min(12, l.size()); boolean fuel = false; for (int i = l.size() - n; i < l.size(); i++) if (Engine.has(l.get(i).mileage())) fuel = true; word(c, n == 0 ? "Your drives" : fuel ? "Mileage of your last drives" : "Length of your last drives", 556, 116, 20, SOFT, mid);
         if (n == 0) { box(c, 556, 136, 428, 190, 22, CARD); middle(c, "Each drive is kept here", 770, 226, 22, INK, bold); middle(c, "after ten minutes parked", 770, 254, 19, SOFT, mid); }
@@ -171,6 +176,11 @@ class Dash extends Base implements Part.Painter {
     private void marks() { if (pressed == was) return; was = pressed; parts[HEAD].invalidate(); parts[BODY].invalidate(); }
     /** The page's own buttons; true when the tap was for one of them. */
     boolean own(int id) {
+        if (id == JOY) {
+            if (!moving && !Car.calling() && !Drive.inReverse())
+                getContext().startActivity(new android.content.Intent(getContext(), ExportDrive.class));
+            return true;
+        }
         if (id >= FACE && id <= FACE + SETUP) face(id - FACE); else if (id == FACE + 10) face(SETUP); else if (id == CHECK) { if (linked()) { Obd.check(); Obd.scanned = false; } else face(SETUP); } else if (id == SERVICE + 10) face(SETUP); else if (id == RESET) { e.best60 = e.best100 = e.to60 = e.to100 = Engine.NONE; Prefs.of(getContext()).edit().remove("best60").remove("best100").apply(); }
         else if (id == FIND) { if (pair.busy) pair.stop(); else pair.look(); } else if (id == FORGET) { Obd.forget(); found.clear(); pair.said = ""; } else if (id >= DEVICE && id < DEVICE + 4 && id - DEVICE < found.size()) pair.take(found.get(id - DEVICE)); else if (id == PRICE || id == PRICE + 1) Drives.price(Drives.price() + (id == PRICE ? -.5f : .5f)); else if (id == LITRES || id == LITRES + 1) litres = Math.max(1, Math.min(Drives.TANK + 3, litres + (id == LITRES ? -.5f : .5f)));
         else if (id == FULL || id == PART) { int fix = Drives.filled(litres, id == FULL); Drive.say(id == FULL ? "Tank is full" : Drives.guessed() && !Engine.has(Drives.left()) ? "Fill to the brim once first" : one(litres) + " litres added", fix == 0 ? "" : "Mileage corrected by " + (fix > 0 ? "+" : "") + fix + "%", 4000); } else if (id == SERVICE || id == SERVICE + 1) { float s = Drives.service(); Drives.service(!Engine.has(s) ? 7500 : Math.round(s / 500) * 500 + (id == SERVICE ? -500 : 500)); } else return false; redraw(); refresh(); return true;

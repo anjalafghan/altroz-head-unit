@@ -46,31 +46,45 @@ public class HomeActivity extends Activity implements Base.Tap, LocationListener
     private void motor() {
         if ((demo == null || demoCar) && Obd.fresh()) { fixAt = SystemClock.elapsedRealtime(); Live.speed = Obd.engine.kmh / 3.6f; Loud.at(this, Live.speed); shown(Math.round(Obd.engine.kmh)); } if (sliding) return; dash.refresh(); String a = "", b = ""; if (Drives.trouble()) { a = Obd.engine.hot() ? "Too hot" : "Check engine"; b = "tap to see"; } else if (Engine.has(Obd.engine.average())) { a = String.format(Locale.ENGLISH, "%.1f km/l", Obd.engine.average()); b = "average"; } if (!a.equals(panel.extra)) { panel.extra = a; panel.extraNote = b; panel.invalidate(); }
     }
-    private void shown(int v) { if (v < 2) v = 0; scene.moving(v > 5); wave.calm(v > 5); dash.moving = v > 5; String s = String.valueOf(v); if (!s.equals(panel.speed)) { panel.speed = s; if (!sliding && spaces.space() == 0) panel.parts[0].invalidate(); } }
+    private boolean quietCabin, darkCabin, driving;
+    /** How calm the pictures are, and whether Joy is offered: only once the car is seen standing still. */
+    private void cabin(boolean moving, boolean still) {
+        driving = moving;
+        quietCabin = ExportDrive.quietNow();
+        scene.moving(moving || quietCabin);
+        wave.calm(JoyTrip.calm(moving, darkCabin, Weather.rain, quietCabin));
+        dash.moving = !still;
+    }
+    private void shown(int v) { if (v < 2) v = 0; cabin(v > 5, v == 0); String s = String.valueOf(v); if (!s.equals(panel.speed)) { panel.speed = s; if (!sliding && spaces.space() == 0) panel.parts[0].invalidate(); } }
     /** A new scene is up: match the shading to it. */
     private void arrived() { String s = scene.now(), k = scene.key(); if (s.isEmpty() || k.equals(lastScene)) return; lastScene = k; panel.scene = s; panel.spot = scene.spot(); panel.invalidate(); }
     @Override protected void onDestroy() { super.onDestroy(); if (voice != null) voice.close(); net.close(); covers.close(); spotify.close(); }
-    /** The car greets its driver: headlamps swell twice, with a word and the last drive. */
-    private void welcome() { if (!visible) return; scene.welcome(); int o = Calendar.getInstance().get(Calendar.HOUR_OF_DAY); String m = Trip.last(this); Drive.say(o < 4 ? "Welcome" : o < 12 ? "Good morning" : o < 17 ? "Good afternoon" : "Good evening", m.isEmpty() ? "Drive safely" : m, 6000); }
+    /** Shared cabin. Never announce the previous driver's trip. */
+    private void welcome() {
+        if (!visible || quietCabin || Car.calling() || Drive.inReverse() || Live.turn() != null) return;
+        scene.welcome();
+        Drive.say(JoyTrip.greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)),
+                Weather.rain >= .2f ? "Rain mode" : darkCabin ? "Night mode" : "Drive safely", 4000);
+    }
     private final Places spots = new Places(); private String spotDemo;
     private void where(Location l) { if (l.hasAccuracy() && l.getAccuracy() > 500) return; if (spots.moved(l.getLatitude(), l.getLongitude(), Live.speed, SystemClock.elapsedRealtime())) { Prefs.of(this).edit().putString("spot", spots.now()).apply(); look(); } }
     /** Time of day from the sun, weather from the internet. By day, drizzle and heavy rain have their own scenes for each hour; at night the rain falls on the night one. */
-    private void look() { String s = demo != null ? demo : Night.scene(place, System.currentTimeMillis()); if (Weather.rain >= .2f && !s.equals("night")) s += Weather.rain < .45f ? "wet" : "rain"; scene.weather(Weather.wind, Weather.rain, Weather.storm); scene.show(s, spotDemo != null ? spotDemo : Prefs.on(this, Prefs.PLACES) ? spots.now() : ""); String said = Weather.degrees + Weather.words + Weather.detail + Weather.air + Weather.soon; if (!said.equals(lastWords)) { lastWords = said; panel.invalidate(); } }
-    @Override protected void onStart() { super.onStart(); visible = true; handler.postDelayed(beside, 3000); Drive.shower = (w, ms) -> island.note(Bar.CAR, w, ms); if (Car.justWoke() && Prefs.on(this, Prefs.HELP)) handler.postDelayed(this::welcome, 900); Phone.begin(this); Live.watch(heard); Obd.watch(motor); Trip.begin(this); String kept = Prefs.of(this).getString("spot", null); if (kept != null) spots.begin(kept); locate(); tick(); if (spaces.space() == 0) { spaces.jump(0); } else desks.arrived(1); connect(); }
+    private void look() { String s = demo != null ? demo : Night.scene(place, System.currentTimeMillis()); if (Weather.rain >= .2f && !s.equals("night")) s += Weather.rain < .45f ? "wet" : "rain"; darkCabin = s.equals("night"); cabin(driving, !dash.moving); scene.weather(Weather.wind, Weather.rain, Weather.storm && !driving && !quietCabin); scene.show(s, spotDemo != null ? spotDemo : Prefs.on(this, Prefs.PLACES) ? spots.now() : ""); String said = Weather.degrees + Weather.words + Weather.detail + Weather.air + Weather.soon; if (!said.equals(lastWords)) { lastWords = said; panel.invalidate(); } }
+    @Override protected void onStart() { super.onStart(); visible = true; cabin(driving, demo != null); handler.postDelayed(beside, 3000); Drive.shower = (w, ms) -> island.note(Bar.CAR, w, ms); if (Car.justWoke() && Prefs.on(this, Prefs.HELP)) handler.postDelayed(this::welcome, 900); Phone.begin(this); Live.watch(heard); Obd.watch(motor); Trip.begin(this); String kept = Prefs.of(this).getString("spot", null); if (kept != null) spots.begin(kept); locate(); tick(); if (spaces.space() == 0) { spaces.jump(0); } else desks.arrived(1); connect(); }
     @Override protected void onStop() { super.onStop(); visible = false; Drive.shower = null; Live.unwatch(heard); Obd.unwatch(motor); Phone.end(this); scene.run(false); dash.show(false); handler.removeCallbacks(beside); spaces.warm(false); if (spaces.space() == 0) spaces.jump(0); handler.removeCallbacks(connect); handler.removeCallbacks(tick); release(); ((LocationManager) getSystemService(LOCATION_SERVICE)).removeUpdates(this); }
     /** Gives the pictures back when the unit runs short of memory; they reload in a moment. */
     @Override public void onTrimMemory(int level) { super.onTrimMemory(level); if (!visible && level >= TRIM_MEMORY_BACKGROUND) scene.free(); }
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] g) { if (visible) locate(); }
     /** The last place, roughly, so weather and sunset still work when GPS is off. */
     private Location remembered() { android.content.SharedPreferences p = Prefs.of(this); if (!p.contains("lat")) return null; Location l = new Location("remembered"); l.setLatitude(p.getFloat("lat", 0)); l.setLongitude(p.getFloat("lon", 0)); return l; }
-    private boolean gpsOff; private void gps(boolean on) { gpsOff = !on; panel.gpsOff = !on; if (!on && !Obd.fresh()) { panel.speed = "–"; Live.speed = 0; scene.moving(false); wave.calm(false); } panel.invalidate(); }
+    private boolean gpsOff; private void gps(boolean on) { gpsOff = !on; panel.gpsOff = !on; if (!on && !Obd.fresh()) { panel.speed = "–"; Live.speed = 0; cabin(false, false); } panel.invalidate(); }
     private void locate() { if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return; LocationManager m = (LocationManager) getSystemService(LOCATION_SERVICE); if (place == null) place = remembered(); boolean has = m.getAllProviders().contains(LocationManager.GPS_PROVIDER); gps(has && m.isProviderEnabled(LocationManager.GPS_PROVIDER)); if (has) { m.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, this); Location l = m.getLastKnownLocation(LocationManager.GPS_PROVIDER); if (l != null) place = l; } }
     /** Something new from the phone: a turn, its battery, or the song with its own cover. */
     private void heard() { Live.Song s = Live.song(panel.title); panel.name = s == null || s.name.equals(s.title) ? "" : s.name; panel.by = s == null ? "" : s.by; if (s != null) { if (s.cover != null && panel.cover != s.cover) { panel.cover = s.cover; exactFor = song; } if (duration <= 0 && s.length > 0) { duration = s.length; place(); } } panel.invalidate(); island.invalidate(); dash.refresh(); }
     private void tick() {
         handler.removeCallbacks(tick); if (!visible) return; Date d = new Date(); String was = panel.clock; panel.clock = hour.format(d); panel.date = day.format(d); net.check(); look();
-        // No fix for a while, as in a tunnel: say so rather than claim to stand still, and keep the driving view for another minute.
-        long since = SystemClock.elapsedRealtime() - fixAt; if (demo == null && !Obd.fresh() && since > 8000 && !panel.speed.equals("–")) { panel.speed = "–"; Live.speed = 0; panel.invalidate(); } if (demo == null && since > 60000) { scene.moving(false); wave.calm(false); }
+        // No fix for a while, as in a tunnel: say so rather than claim to stand still, and keep the driving view for another minute. Joy waits for the next fix.
+        long since = SystemClock.elapsedRealtime() - fixAt; if (demo == null && !Obd.fresh() && since > 8000 && !panel.speed.equals("–")) { panel.speed = "–"; Live.speed = 0; panel.invalidate(); } if (demo == null && !Obd.fresh() && since > 8000) cabin(driving && since <= 60000, false);
         Weather.ask(this, place, this::look); if (!was.equals(panel.clock)) { panel.invalidate(); dash.refresh(); } handler.postDelayed(tick, Math.min(15000, 60000 - d.getTime() % 60000 + 20));
     }
 
@@ -127,7 +141,7 @@ public class HomeActivity extends Activity implements Base.Tap, LocationListener
     /** Only on a simulated device: shows a chosen hour, weather, turn or speed, for checking the screens. */
     private String demo; private boolean demoCar; private void demo(Intent i) {
         if (!Build.PRODUCT.contains("sdk") || i == null || !i.hasExtra("hour")) return; demoCar = i.getBooleanExtra("car", false); demo = i.getStringExtra("hour"); spotDemo = i.getStringExtra("spot"); Weather.degrees = "24°"; Weather.words = i.getStringExtra("words") == null ? "Clear" : i.getStringExtra("words"); Weather.detail = "Wind 12 km/h NW"; Weather.rain = i.getFloatExtra("rain", 0); Weather.wind = i.getFloatExtra("wind", 6); Weather.storm = i.getBooleanExtra("storm", false); Weather.soon = i.getIntExtra("soon", 0); Weather.air = "Air moderate"; Weather.airColor = 0xFFFFD45E;
-        Live.power(i.getIntExtra("battery", 82), 3, true); String t = i.getStringExtra("turn"); Live.turn(t == null ? null : Turns.read(t.replace('_', ' ').split(";"))); panel.title = "Lyrics Test"; panel.artist = "Someone Singing"; panel.on = true; duration = 214000; wave.place(74000, duration, true); int v = i.getIntExtra("speed", 0); panel.speed = "" + v; fixAt = SystemClock.elapsedRealtime() + 600000; scene.moving(v > 5); wave.calm(v > 5); lastWords = ""; look(); heard();
+        Live.power(i.getIntExtra("battery", 82), 3, true); String t = i.getStringExtra("turn"); Live.turn(t == null ? null : Turns.read(t.replace('_', ' ').split(";"))); panel.title = "Lyrics Test"; panel.artist = "Someone Singing"; panel.on = true; duration = 214000; wave.place(74000, duration, true); int v = i.getIntExtra("speed", 0); panel.speed = "" + v; fixAt = SystemClock.elapsedRealtime() + 600000; cabin(v > 5, v < 2); lastWords = ""; look(); heard();
     }
     /** Opens an app by its package, or by a word in its name. */
     private void app(String pack, String word) {
