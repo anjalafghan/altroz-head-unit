@@ -165,11 +165,14 @@ public final class ExportDrive extends Activity implements LocationListener {
         long at = fix.getElapsedRealtimeNanos() / 1000000L;
         if (interrupted() || !fix.hasSpeed() || !fix.hasAccuracy()
                 || !stopGate.accept(now, at, fix.getSpeed(), fix.getAccuracy())) {
-            finish();
+            // Really moving, reversing or on a call: close. One weak or jumpy fix only holds the
+            // buttons until the car is seen still again, and what was typed stays.
+            if (interrupted() || (fix.hasSpeed() && fix.getSpeed() > 1.5f)) finish(); else hold();
             return;
         }
         handler.removeCallbacks(stale);
-        handler.postDelayed(stale, 3000 - (now - at));
+        handler.postDelayed(stale, 20000);
+        hold();
         if (stationary() && !loaded) {
             loaded = true;
             quiet.setEnabled(true);
@@ -186,8 +189,18 @@ public final class ExportDrive extends Activity implements LocationListener {
         }
     }
 
+    /** The buttons work only while the car is seen standing still. */
+    private void hold() {
+        if (sending) return;
+        boolean still = stationary();
+        quiet.setEnabled(still);
+        review.setEnabled(still);
+        export.setEnabled(still && trip != null);
+        send.setEnabled(still && trip != null);
+    }
+
     private void show(String latest) {
-        if (!stationary() || isDestroyed()) return;
+        if (closed || isFinishing() || isDestroyed()) return;
         trip = JoyTrip.parse(latest);
         if (trip == null || trip.started > System.currentTimeMillis()) {
             note.setText("No completed drive ready. Check the clock or try again after the next start.");
@@ -207,9 +220,8 @@ public final class ExportDrive extends Activity implements LocationListener {
                 100 * trip.covered / trip.metres, rate / 100.0)
                 + (trip.covered < trip.metres ? "   ·   Rest at 14 km/L" : ""));
         review.setVisibility(View.VISIBLE);
-        export.setEnabled(true);
         code.setEnabled(true);
-        send.setEnabled(true);
+        hold();
     }
 
     // Opt-in readout only. No microphone, account data, money or place names.
@@ -296,14 +308,12 @@ public final class ExportDrive extends Activity implements LocationListener {
             }
             final int result = status;
             runOnUiThread(() -> {
-                if (!stationary()) return;
+                if (closed || isFinishing()) return;
                 if (result == 204) { stop("Sent. Review and save on your phone."); return; }
                 sending = false;
                 send.setText("Parked  ·  My drive  ·  Send to joy.fly.dev");
                 code.setEnabled(true);
-                export.setEnabled(true);
-                send.setEnabled(true);
-                quiet.setEnabled(true);
+                hold();
                 code.setError(result == 401 ? "Check the code or get a new one"
                         : "Check Joy before retrying, or save a file");
             });
