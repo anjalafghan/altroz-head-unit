@@ -1,0 +1,34 @@
+package com.altroz.nowplaying;
+
+public final class JoyTripTest {
+    private static void check(boolean test) { if (!test) throw new AssertionError(); }
+    public static void main(String[] args) {
+        String line = "1700000000000,3480,24.000,1.0000,14000,64,82";
+        JoyTrip t = JoyTrip.parse(line);
+        check(t != null && t.covered == 14000 && t.fuel == 10000 && t.metres == 24000);
+        check(t.payload().equals("{\"started_ms\":1700000000000,\"distance_m\":24000,\"active_s\":3480,\"covered_m\":14000,\"fuel_tenth_ml\":10000}"));
+        check(t.localCopy().trim().equals("1700000000000,3480,24.000,1.0000,14000,0,-1"));
+        check(JoyTrip.parse(line+",0,0,0,0") == null && JoyTrip.parse(null) == null);
+        check(JoyTrip.parse(line.replace("14000","24001")) == null);
+        check(JoyTrip.parse(line.replace("24.000","NaN")) == null);
+        check(JoyTrip.parse(line.replace("1.0000","0.0001")).fuel == 1);
+        check(JoyTrip.greeting(8).equals("Good morning") && JoyTrip.greeting(22).equals("Good evening"));
+        check(JoyTrip.calm(false,true,0,false) && JoyTrip.calm(true,false,0,false));
+        check(JoyTrip.calm(false,false,.25f,false) && !JoyTrip.calm(false,false,0,false));
+        JoyTrip.Stop gate = new JoyTrip.Stop();
+        for (int ms = 1000; ms <= 6000; ms += 1000) {
+            check(gate.accept(ms, ms, 0, 10));
+            check(gate.ready(ms) == (ms == 6000));
+        }
+        check(!gate.ready(9000));
+        check(!gate.accept(9050, 9000, 0, 10));
+        check(!gate.accept(9100, 9100, .5f, 10));
+        check(!gate.accept(9100, 9100, Float.NaN, 10));
+        check(!gate.accept(9100, 9100, 0, 31));
+        check(!gate.accept(9100, 9200, 0, 10));
+        check(!gate.accept(9100, 6100, 0, 10));
+        check(gate.accept(9100, 9100, 0, 10) && !gate.ready(9100));
+        check(!gate.accept(9200, 9100, 0, 10));
+        System.out.println("JoyTripTest passed");
+    }
+}
