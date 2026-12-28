@@ -6,6 +6,9 @@
 -keep class com.altroz.nowplaying.HomeActivity { <init>(); }
 -keep class com.altroz.nowplaying.HomeButton { <init>(); }
 -keep class com.altroz.nowplaying.ExportDrive { <init>(); }
+-keep class com.altroz.nowplaying.Farewell { <init>(); }
+-keep class com.altroz.nowplaying.Wheel { <init>(); }
+-keep class com.altroz.nowplaying.SpokeKey { <init>(); }
 -keep class com.altroz.nowplaying.NetTest { <init>(); }
 -keep class org.conscrypt.** { *; }
 -dontwarn **

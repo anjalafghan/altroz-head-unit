@@ -113,7 +113,7 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
     }
 
     @Override protected void onStart() {
-        super.onStart(); handler.removeCallbacks(afar); Phone.begin(this); Live.watch(seen); Obd.begin(this); Obd.watch(motor); island.awake(true); visible = inFront = true; byCar(getIntent()); tick(); handler.postDelayed(poll, 500); if (Prefs.on(this, Prefs.AHEAD)) shelf.start();
+        super.onStart(); Card.on(this, () -> !pages.open() && player.getVisibility() != View.VISIBLE && sheet.getVisibility() != View.VISIBLE && calm.getVisibility() != View.VISIBLE); Hints.page(this, true, true); Spoke.talk = talker; Spoke.word = null; if (HomeActivity.wheelOn) { HomeActivity.wheelOn = false; handler.postDelayed(() -> { if (visible) Reel.show(this, reel()); }, 350); } handler.removeCallbacks(afar); Phone.begin(this); Live.watch(seen); Obd.begin(this); Obd.watch(motor); island.awake(true); visible = inFront = true; byCar(getIntent()); tick(); handler.postDelayed(poll, 500); if (Prefs.on(this, Prefs.AHEAD)) shelf.start();
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             LocationManager m = getSystemService(LocationManager.class);
             if (m.getAllProviders().contains(LocationManager.GPS_PROVIDER)) m.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, this);
@@ -135,7 +135,7 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); if (demo && i.hasExtra(Demo.EXTRA)) { final String to = i.getStringExtra(Demo.EXTRA); handler.postDelayed(() -> demoPage(to), 200); return; } byCar(i); if (i.getBooleanExtra("probe", false)) tether.probe(); }
     @Override protected void onStop() {
-        super.onStop(); settle(); handler.removeCallbacks(afar); alone = 0; if (order.changed()) handler.postDelayed(afar, Order.REST + 500); choice.setVisibility(View.INVISIBLE); Live.unwatch(seen); Obd.unwatch(motor); Phone.end(this); island.awake(false); shelf.pause(); visible = inFront = false; leftAt = SystemClock.elapsedRealtime(); handler.removeCallbacks(connect); handler.removeCallbacks(tick); handler.removeCallbacks(poll); release(); handler.removeCallbacks(sing);
+        super.onStop(); Reel.close(this); Card.off(this); if (Spoke.talk == talker) Spoke.talk = null; Hints.page(this, true, false); settle(); handler.removeCallbacks(afar); alone = 0; if (order.changed()) handler.postDelayed(afar, Order.REST + 500); choice.setVisibility(View.INVISIBLE); Live.unwatch(seen); Obd.unwatch(motor); Phone.end(this); island.awake(false); shelf.pause(); visible = inFront = false; leftAt = SystemClock.elapsedRealtime(); handler.removeCallbacks(connect); handler.removeCallbacks(tick); handler.removeCallbacks(poll); release(); handler.removeCallbacks(sing);
         getSystemService(LocationManager.class).removeUpdates(this);
     }
     @Override protected void onDestroy() { super.onDestroy(); handler.removeCallbacks(afar); shelf.stop(); pages.close(); voice.close(); covers.close(); covers = null; spotify.close(); lyrics.close(); tether.close(); getSystemService(ConnectivityManager.class).unregisterNetworkCallback(net); if (sink != null) BluetoothAdapter.getDefaultAdapter().closeProfileProxy(11, sink); }
@@ -407,6 +407,7 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
     private static long now() { return SystemClock.elapsedRealtime(); }
     private final Order order = new Order(new Order.Phone() {
         @Override public void push(String add, int skip, Covers.Found<String> done) { spotify.push(add, skip, done); }
+        @Override public void restart(Spotify.Now q, List<Spotify.Song> songs, Covers.Found<String> done) { spotify.restart(q, songs, (x, bad) -> done.on(bad)); }
         @Override public void play(Spotify.Now q, int index, Covers.Found<String> done) { spotify.play(q, index, (x, bad) -> done.on(bad)); }
     });
     /** Goes to one of the songs to come, and shows it at once. */
@@ -423,12 +424,12 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
     }
     private void say(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
     /** Every second: hands the next song over in time. */
-    private void arrange() { if (queue == null || !online || guess.open()) return; long left = duration > 0 && screen.playing ? duration - position() : Long.MAX_VALUE; if (order.work(now(), left, lane.getVisibility() != View.VISIBLE)) go(0); }
+    private void arrange() { if (queue == null || !online || guess.open()) return; long left = duration > 0 && screen.playing ? duration - position() : Long.MAX_VALUE; if (order.work(now(), left, lane.getVisibility() != View.VISIBLE)) { List<Spotify.Song> l = order.songs(); Spotify.Song s = l.isEmpty() ? null : l.get(0); if (order.turn(now(), bad -> { if (covers == null) return; if (bad == null) loadQueue(); else android.util.Log.i("NowPlaying", "order: " + bad); }) && s != null) expect(s); pages.redraw(); } }
     /** With the map or the home screen in front, it looks once per song and hands over the next one. Only while the order was changed. */
     private final Runnable afar = this::afar; private int alone;
     private void afar() {
         if (visible || covers == null || !order.changed() || alone > 30) return; if (!online) { alone++; handler.postDelayed(afar, 30000); return; }
-        spotify.load(n -> { if (visible || covers == null) return; if (n == null || !n.runs) { alone++; handler.postDelayed(afar, 60000); return; } alone = 0; queue = n; order.read(n, now()); long left = n.current.ms - n.at; if (order.work(now(), left, true)) { order.jump(0, now(), bad -> { }); left = 6000; } if (order.changed()) handler.postDelayed(afar, Math.max(1000, order.waits() && left < 600000 ? left - order.end() + 500 : left + 4000)); });
+        spotify.load(n -> { if (visible || covers == null) return; if (n == null || !n.runs) { alone++; handler.postDelayed(afar, 60000); return; } alone = 0; queue = n; order.read(n, now()); long left = n.current.ms - n.at; if (order.work(now(), left, true)) { order.turn(now(), bad -> { }); left = 6000; } if (order.changed()) handler.postDelayed(afar, Math.max(1000, order.waits() && left < 600000 ? left - order.end() + 500 : left + 4000)); });
     }
 
     // ---- shuffle and repeat. They show at once; an answer that was already on its way is not believed.
@@ -460,6 +461,9 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
     private void show(View page) {
         sliding = page == sheet; if (sliding) handler.postDelayed(() -> { sliding = false; base(); }, 240); pages.hide(); player.setVisibility(page == player ? View.VISIBLE : View.INVISIBLE); sheet.setVisibility(page == sheet ? View.VISIBLE : View.INVISIBLE); base(); if (page == player) volume(); progress(); motion();
     }
+    /** What the wheel can do on the music page. */
+    private List<Reel.Go> reel() { List<Reel.Go> l = new ArrayList<>(); l.add(new Reel.Go("Home", Bar.HOUSE, () -> on(Screen.HOME))); l.add(new Reel.Go(screen.shuffle ? "Shuffle off" : "Shuffle on", Bar.SHUF, () -> { HomeActivity.stay = true; on(PlayerPage.SHUFFLE); })); l.add(new Reel.Go("Repeat", Bar.REP, () -> { HomeActivity.stay = true; on(PlayerPage.REPEAT); })); l.addAll(Spoke.common(this, w -> { HomeActivity.stay = true; Toast.makeText(this, w, Toast.LENGTH_SHORT).show(); })); return l; }
+    private final Runnable talker = () -> on(voice.state() != Voice.OFF ? VoicePage.STOP : Screen.VOICE);
     private boolean sliding;
     private void away() { sliding = false;  player.setVisibility(View.INVISIBLE); sheet.setVisibility(View.INVISIBLE); base(); progress(); }
     /** What the browsing pages may ask of the app. */
@@ -533,7 +537,7 @@ public class MainActivity extends Activity implements Base.Tap, LocationListener
         showNext();
     }
 
-    @Override public void onLocationChanged(Location l) { fixAt = SystemClock.elapsedRealtime(); Trip.at(this, l); Live.speed = Live.speed(l); Obd.gps(Live.speed); Loud.at(this, Live.speed); Drive.at(this, l, Live.speed); Weather.ask(this, l, () -> { if (island != null) island.invalidate(); }); int v = Math.round(Live.speed * 3.6f); speed(String.valueOf(v < 2 ? 0 : v), v > 5); }
+    @Override public void onLocationChanged(Location l) { fixAt = SystemClock.elapsedRealtime(); Trip.at(this, l); Usual.at(this, l); Live.speed = Live.speed(l); Obd.gps(Live.speed); Loud.at(this, Live.speed); Drive.at(this, l, Live.speed); Weather.ask(this, l, () -> { if (island != null) island.invalidate(); }); int v = Math.round(Live.speed * 3.6f); speed(String.valueOf(v < 2 ? 0 : v), v > 5); }
     private static final String UNKNOWN = "\u2013"; private long fixAt = -60000;
     private void speed(String s, boolean moves) { if (!s.equals(screen.speed)) { screen.speed = s; island.invalidate(); } if (moves != screen.moving) { screen.moving = moves; pages.driving(moves); } }
     /** The car's own speed, when the adapter gives it. */ private final Obd.Seen motor = () -> { if (!Obd.fresh()) return; fixAt = SystemClock.elapsedRealtime(); Live.speed = Obd.engine.kmh / 3.6f; Loud.at(this, Live.speed); int v = Math.round(Obd.engine.kmh); speed(String.valueOf(v < 2 ? 0 : v), v > 5); };

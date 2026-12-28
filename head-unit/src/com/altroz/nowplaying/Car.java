@@ -18,11 +18,12 @@ class Car extends BroadcastReceiver {
     /** A button was pressed on the screen. */ static void hand() { regain.hand(); later.removeCallbacks(press); }
     private static void again() { later.removeCallbacks(press); long d = regain.due(SystemClock.elapsedRealtime()); if (d >= 0) later.postDelayed(press, d + 20); }
     private static void press() { if (player != null && !calling() && regain.take(SystemClock.elapsedRealtime())) { log("music was cut off after the call link closed, starting it again"); try { player.getTransportControls().play(); } catch (RuntimeException e) { log("could not: " + e); } } else again(); }
+    /** Presses play once, which wakes the music app the phone used last. */ static void wakeMusic() { if (player != null && !calling()) try { player.getTransportControls().play(); } catch (RuntimeException e) { log("could not wake the music: " + e); } }
     static boolean calling() { return me != null && me.callFrom != 0; }
     /** Any page may call this; only the first call in a process does anything. */
     static void begin(Context c) { if (me == null) me = new Car(c.getApplicationContext()); }
     private Car(Context c) {
-        app = c; Post.begin(c); IntentFilter f = new IntentFilter(ON); for (String a : new String[]{OFF, CALL, CALL_LEFT, SOUND, ConnectivityManager.CONNECTIVITY_ACTION}) f.addAction(a); c.registerReceiver(this, f);
+        app = c; Post.begin(c); Calls.begin(c); Spoke.begin(c); IntentFilter f = new IntentFilter(ON); for (String a : new String[]{OFF, CALL, CALL_LEFT, SOUND, ConnectivityManager.CONNECTIVITY_ACTION}) f.addAction(a); c.registerReceiver(this, f);
         SharedPreferences p = Prefs.of(c); long now = SystemClock.elapsedRealtime(), last = p.getLong("beat", 0); was = p.getBoolean("wasPlaying", false); if (last == 0 && now > 180000) log("first run"); else if (now < last || now < 180000) wake("the unit started", 9000); else if (now - last > ASLEEP) wake("the app was closed while the car slept", 5000); p.edit().putLong("beat", now).apply(); beatAt = now; h.postDelayed(beat, BEAT);
     }
     private static void log(String s) { Log.i("NowPlaying", "car: " + s); }
@@ -32,7 +33,7 @@ class Car extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent i) {
         String a = String.valueOf(i.getAction()); long now = SystemClock.elapsedRealtime(); if (a.equals(SOUND)) { int s = i.getIntExtra("android.bluetooth.profile.extra.STATE", -1); if (s == 2 || s == 0) { regain.link(s == 2, now); again(); } return; }
         if (a.equals(ON)) { Obd.asleep(false); if (now - beatAt > 2 * BEAT) was = Prefs.of(app).getBoolean("wasPlaying", false); wake("ignition on", 4000); beatAt = now; }
-        else if (a.equals(OFF)) { Obd.asleep(true); was = playing(); log("ignition off, playing=" + was); Prefs.of(app).edit().putBoolean("wasPlaying", was).putLong("beat", now).apply(); }
+        else if (a.equals(OFF)) { Obd.asleep(true); was = playing(); log("ignition off, playing=" + was); Prefs.of(app).edit().putBoolean("wasPlaying", was).putLong("beat", now).apply(); if (!reversing()) Farewell.show(app); }
         else if (a.equals(CALL)) { int s = stage(i); if (s == 7) back(1800); else if (callFrom == 0 && (MainActivity.inFront || now - MainActivity.leftAt < 4000)) callFrom = now; }
         else if (a.equals(CALL_LEFT)) back(1200); else h.postDelayed(Tether::letGo, 1500);
     }

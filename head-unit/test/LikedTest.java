@@ -1,0 +1,3 @@
+package com.altroz.nowplaying;
+import java.util.*;
+public class LikedTest { public static void main(String[] v) { int ok = 0, bad = 0; for (int t : new int[]{0, 1, 49, 50, 51, 230, 3000}) { Set<Integer> all = new HashSet<>(); for (int n = 0; n < 3000; n++) { int[] p = Spotify.places(t, new Random(n)); Set<Integer> u = new HashSet<>(); for (int x : p) { u.add(x); all.add(x); if (x % 50 != 0 || x >= t) bad++; } if (u.size() != p.length || p.length != Math.min(4, (t + 49) / 50)) bad++; } if (all.size() == (t + 49) / 50) ok++; else bad++; } System.out.println(ok + " right, " + bad + " wrong"); } }

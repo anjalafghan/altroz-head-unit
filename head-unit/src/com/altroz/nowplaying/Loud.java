@@ -13,8 +13,8 @@ class Loud {
 
     private static int added = -1, agreed, last = -1, before = -1, tried; private static long at;
     /** Called about once a second with the GPS speed. Without a call, as in a tunnel, everything stays as it is. */
-    static void at(Context c, float speed) {
-        long now = SystemClock.elapsedRealtime(); if (now - at < 900) return; int level = Volume.level(c); if (level < 0 || Volume.busy() || Car.calling() || Drive.quiet()) return;
+    static void at(Context c, float speed) { if (Reel.open()) return;
+        long now = SystemClock.elapsedRealtime(); if (now - at < 900) return; int level = Volume.level(c); if (level < 0 || Volume.busy() || Car.calling()) return;
         SharedPreferences p = Prefs.of(c); if (added < 0) added = p.getInt("loudAt", -1) == level ? p.getInt("loudBy", 0) : 0; // after a restart, only if nobody touched the volume since
         if (before >= 0) { if (level == before) added -= tried; before = -1; p.edit().putInt("loudBy", added).putInt("loudAt", level).apply(); } // the chip missed that step, so it does not count
         int want = Prefs.on(c, Prefs.LOUD) ? want(speed * 3.6f, added) : 0; if (want == added) { agreed = 0; last = -1; return; }

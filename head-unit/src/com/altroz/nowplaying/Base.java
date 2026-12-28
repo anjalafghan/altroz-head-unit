@@ -63,7 +63,7 @@ abstract class Base extends View {
     private void softTap(int id, float x, float y) {
         long now = android.os.SystemClock.uptimeMillis(); boolean twice = single != null && fingerAt - tapAt < 400 && Math.abs(x - tapX) < 140 && Math.abs(y - tapY) < 140;
         if (single != null) removeCallbacks(single); single = null;
-        if (twice) { flashPause = playing(); flashAt = now; tap.on(Screen.PLAY); invalidate(); return; }
+        if (twice) { Hints.used(Hints.PAUSE); flashPause = playing(); flashAt = now; tap.on(Screen.PLAY); invalidate(); return; }
         tapAt = fingerAt; tapX = x; tapY = y; single = () -> { single = null; if (id != 0 && isShown()) tapped(id, x, y); }; postDelayed(single, 400);
     }
     /** Shows for a moment what the double tap did. Call last while drawing. */
@@ -81,7 +81,7 @@ abstract class Base extends View {
         if (sideMay && !siding && a == MotionEvent.ACTION_MOVE && Math.abs(x - sideX) > 22 && Math.abs(x - sideX) > 1.3f * Math.abs(y - sideY)) { siding = true; MotionEvent c = MotionEvent.obtain(e); c.setAction(MotionEvent.ACTION_CANCEL); onTouchBase(c); c.recycle(); }
         if (!siding) return false;
         if (a == MotionEvent.ACTION_MOVE) slide = Math.max(-150, Math.min(150, x - sideX));
-        else { siding = false; if (a == MotionEvent.ACTION_UP && Math.abs(x - sideX) > 64) tap.on(x < sideX ? Screen.NEXT : Screen.PREV); }
+        else { siding = false; if (a == MotionEvent.ACTION_UP && Math.abs(x - sideX) > 64) { Hints.used(Hints.SONG); tap.on(x < sideX ? Screen.NEXT : Screen.PREV); } }
         invalidate(); return true;
     }
     /** Call while drawing: eases the swipe back to rest. */

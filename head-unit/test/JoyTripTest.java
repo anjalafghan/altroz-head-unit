@@ -19,8 +19,8 @@ public final class JoyTripTest {
         check(JoyTrip.parse(line.replace("24.000","NaN")) == null);
         check(JoyTrip.parse(line.replace("1.0000","0.0001")).fuel == 1);
         check(JoyTrip.greeting(8).equals("Good morning") && JoyTrip.greeting(22).equals("Good evening"));
-        check(JoyTrip.calm(false,true,0,false) && JoyTrip.calm(true,false,0,false));
-        check(JoyTrip.calm(false,false,.25f,false) && !JoyTrip.calm(false,false,0,false));
+        check(JoyTrip.calm(true,false) && JoyTrip.calm(false,true));
+        check(JoyTrip.calm(true,true) && !JoyTrip.calm(false,false));
         JoyTrip.Stop gate = new JoyTrip.Stop();
         for (int ms = 1000; ms <= 6000; ms += 1000) {
             check(gate.accept(ms, ms, 0, 10));

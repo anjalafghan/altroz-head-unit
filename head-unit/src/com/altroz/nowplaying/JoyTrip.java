@@ -84,7 +84,8 @@ final class JoyTrip {
         if (hour < 12) return "Good morning";
         return hour < 17 ? "Good afternoon" : "Good evening";
     }
-    static boolean calm(boolean moving, boolean night, float rain, boolean quiet) {
-        return moving || night || rain >= .2f || quiet;
+    /** The song timeline rolls whenever the car stands still, by night and in rain too. */
+    static boolean calm(boolean moving, boolean quiet) {
+        return moving || quiet;
     }
 }

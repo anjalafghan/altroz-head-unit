@@ -83,7 +83,7 @@ class Dash extends Base implements Part.Painter {
     private void heads() { float x = 28; for (int i = 0; i < 4; i++) { float w = wide(FACES[i], 21, bold) + 30; zone(FACE + i, x - 1, 8, w + 2, 56); x += w + 2; } zone(FACE + SETUP, x, 8, 60, 56); }
     /** Touch places follow the face that is open. */
     private void places() {
-        hit.clear(); heads(); if (face == DRIVE) { zone(SONG, 36, 422, 330, 84); zone(MIC, 926, 428, 90, 78); if (!linked()) zone(FACE + 10, 690, 250, 310, 130); } else if (face == TRIP && !moving) zone(JOY, 40, 372, 452, 122); else if (face == HEALTH) { zone(CHECK, 40, 440, 230, 60); zone(SERVICE + 10, 560, 408, 430, 70); } else if (face == SPORT) zone(RESET, 44, 440, 220, 60);
+        hit.clear(); heads(); if (face == DRIVE) { zone(SONG, 36, 422, 330, 84); zone(MIC, 926, 428, 90, 78); if (!linked()) zone(FACE + 10, 690, 250, 310, 130); } else if (face == TRIP && !moving) zone(JOY, 372, 84, 134, 74); else if (face == HEALTH) { zone(CHECK, 40, 440, 230, 60); zone(SERVICE + 10, 560, 408, 430, 70); } else if (face == SPORT) zone(RESET, 44, 440, 220, 60);
         else if (face == SETUP) { zone(FIND, 40, 430, 210, 62); zone(FORGET, 262, 430, 190, 62); for (int i = 0; i < Math.min(4, found.size()); i++) zone(DEVICE + i, 40, 176 + i * 60, 430, 58); for (int i = 0; i < 2; i++) { zone(PRICE + i, 836 + i * 78, 96, 74, 62); zone(LITRES + i, 836 + i * 78, 182, 74, 62); zone(SERVICE + i, 836 + i * 78, 354, 74, 62); } zone(FULL, 536, 262, 220, 62); zone(PART, 768, 262, 222, 62); }
     }
 
@@ -113,12 +113,8 @@ class Dash extends Base implements Part.Painter {
     private void trip(Canvas c) {
         word(c, "This drive", 44, 116, 20, SOFT, mid); figure(c, km(e.metres), "km", 44, 200, 92, INK); int v = mean(); word(c, minutes() + (v < 0 ? "" : ",  " + v + " km/h on average") + (e.top < 3 ? "" : ",  top " + Math.round(e.top)), 44, 236, 19.5f, SOFT, mid);
         word(c, "Mileage", 44, 292, 18.5f, SOFT, mid); figure(c, average(), "km/l", 44, 342, 50, INK); word(c, "Fuel cost", 268, 292, 18.5f, SOFT, mid); figure(c, rupees(e.litres), "", 268, 342, 50, INK);
-        if (!moving) {
-            box(c, 40, 372, 452, 122, 22, CARD);
-            word(c, "Joy", 60, 420, 32, GREEN, bold);
-            if (e.score() >= 0) ends(c, "Smooth driving  " + e.score(), 472, 418, 18, SOFT, mid);
-            word(c, "Export drive   ·   Quiet ride", 60, 462, 20, INK, mid);
-        }
+        int s = e.score(); box(c, 40, 372, 452, 122, 22, CARD); word(c, "Smooth driving", 60, 408, 18.5f, SOFT, mid); String z = s < 0 ? "–" : "" + s; word(c, z, 60, 470, 62, s < 0 ? SOFT : s >= 85 ? GREEN : s >= 65 ? AMBER : RED, cond); float x = 82 + wide(z, 62, cond); word(c, s < 0 ? "Shows after two kilometres" : e.tip(), x, 446, 20, INK, bold); word(c, s < 0 ? "" : e.hardGo + " hard starts, " + e.hardStop + " hard stops", x, 473, 18, SOFT, mid);
+        if (!moving) { box(c, 386, 92, 106, 56, 28, pressed == JOY ? 0xFF3A3731 : 0xFF2B2926); middle(c, "Joy", 439, 129, 24, GREEN, bold); }
         // The last twelve drives
         List<Drives.One> l = Drives.all; int n = Math.min(12, l.size()); boolean fuel = false; for (int i = l.size() - n; i < l.size(); i++) if (Engine.has(l.get(i).mileage())) fuel = true; word(c, n == 0 ? "Your drives" : fuel ? "Mileage of your last drives" : "Length of your last drives", 556, 116, 20, SOFT, mid);
         if (n == 0) { box(c, 556, 136, 428, 190, 22, CARD); middle(c, "Each drive is kept here", 770, 226, 22, INK, bold); middle(c, "after ten minutes parked", 770, 254, 19, SOFT, mid); }

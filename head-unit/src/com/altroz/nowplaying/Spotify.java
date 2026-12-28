@@ -26,7 +26,7 @@ class Spotify {
     private static final String API = "https://api.spotify.com/v1/me/";
     private final ExecutorService worker = Executors.newSingleThreadExecutor(), quiet = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final File file; private volatile String access; private String me; private volatile long expires, waitUntil;
+    private final File file; /** Shared by every page: each new sign-in replaces the last, so two at once would lock the car out. */ private static volatile String access; private String me; private static volatile long expires, waitUntil;
 
     Spotify(Context c) { file = new File(c.getFilesDir(), "spotify.json"); }
     boolean linked() { return file.exists(); }
@@ -61,11 +61,21 @@ class Spotify {
                     try { send("PUT", API + "player/play", new JSONObject().put("context_uri", n.context).put("offset", new JSONObject().put("uri", s.uri)).toString()); ok = true; }
                     catch (IOException e) { log(e); }
                 }
-                if (!ok) for (int i = 0; i <= index; i++) { send("POST", API + "player/next", ""); Thread.sleep(250); }
+                if (!ok) { if (index < 2) for (int i = 0; i <= index; i++) { send("POST", API + "player/next", ""); Thread.sleep(250); } else again(n, n.next.subList(index, n.next.size())); }
             } catch (Http e) { log(e); bad = e.code == 404 ? "Open Spotify on your phone first" : "Spotify couldn't play that"; } catch (Exception e) { log(e); bad = "No connection to Spotify"; }
             final String problem = bad; main.postDelayed(() -> done.on(null, problem), bad == null ? 900 : 0);
         });
     }
+    /** The songs this app started last without a playlist, so that going on from one of them does not lose the rest. */ private static List<String> started = new ArrayList<>();
+    private static List<String> uris(List<Item> l) { List<String> u = new ArrayList<>(); for (Item i : l) if (i.uri != null) u.add(i.uri); return u; }
+    /** These songs, and behind them whatever else was to come from the same list. */
+    static List<String> onward(List<Song> songs, List<String> from) { List<String> u = new ArrayList<>(); for (Song s : songs) if (s.uri != null && !u.contains(s.uri)) u.add(s.uri); int end = -1; for (String x : u) end = Math.max(end, from.indexOf(x)); if (end >= 0) for (String x : from.subList(end + 1, from.size())) if (!u.contains(x)) u.add(x); return u.size() > 100 ? new ArrayList<>(u.subList(0, 100)) : u; }
+    private void again(Now n, List<Song> songs) throws Exception {
+        if (n.context != null && !n.context.contains(":artist:")) try { start(new JSONObject().put("context_uri", n.context).put("offset", new JSONObject().put("uri", songs.get(0).uri))); return; } catch (Http e) { log(e); if (e.code == 404) throw e; }
+        JSONArray l = new JSONArray(); for (String x : onward(songs, started)) l.put(x); start(new JSONObject().put("uris", l));
+    }
+    /** Goes on from the first of these songs with one single command, however many lie between. */
+    void restart(Now n, List<Song> songs, Items done) { final List<Song> copy = new ArrayList<>(songs); run(() -> { String bad = null; try { again(n, copy); } catch (Exception e) { log(e); bad = "Spotify couldn't go on from there"; } final String problem = bad; main.postDelayed(() -> done.on(null, problem), bad == null ? 900 : 0); }); }
     /** Simple player commands: seek, shuffle, repeat. */
     void command(String what, Runnable done) { run(() -> { try { send("PUT", API + "player/" + what, ""); } catch (Exception e) { log(e); } main.postDelayed(done, 700); }); }
 
@@ -106,13 +116,26 @@ class Spotify {
             String bad = null;
             try {
                 Item it = copy.get(index); JSONObject b = new JSONObject();
-                if (it.list) b.put("context_uri", it.uri); else { JSONArray u = new JSONArray(); for (int i = index; i < copy.size() && u.length() < 100; i++) if (copy.get(i).uri != null) u.put(copy.get(i).uri); b.put("uris", u).put("offset", new JSONObject().put("position", 0)); }
+                if (it.list) b.put("context_uri", it.uri); else { started = uris(copy.subList(index, copy.size())); JSONArray u = new JSONArray(); for (int i = index; i < copy.size() && u.length() < 100; i++) if (copy.get(i).uri != null) u.put(copy.get(i).uri); b.put("uris", u).put("offset", new JSONObject().put("position", 0)); }
                 start(b);
             } catch (Http e) { log(e); bad = e.code == 404 ? "Open Spotify on your phone first" : "Spotify couldn't play that"; }
             catch (Exception e) { log(e); bad = "No connection to Spotify"; }
             final String problem = bad; main.post(() -> done.on(null, problem));
         });
     }
+    /** Where to read a long list so that every song has a chance: up to four places of fifty, never overlapping. */
+    static int[] places(int total, Random r) { int pages = (Math.max(0, total) + 49) / 50; List<Integer> l = new ArrayList<>(); for (int i = 0; i < pages; i++) l.add(i * 50); Collections.shuffle(l, r); int[] o = new int[Math.min(4, l.size())]; for (int i = 0; i < o.length; i++) o[i] = l.get(i); return o; }
+    /** The liked songs in a random order, a hundred at a time, from the whole list and not just the newest. */
+    void liked(Items done) {
+        run(() -> {
+            String bad = null; try { Random r = new Random(); JSONObject one = call("GET", API + "tracks?limit=1", null); List<String> u = new ArrayList<>(); for (int at : places(one == null ? 0 : one.optInt("total"), r)) { JSONObject o = call("GET", API + "tracks?limit=50&offset=" + at, null); JSONArray a = o == null ? new JSONArray() : o.getJSONArray("items"); for (int i = 0; i < a.length(); i++) { JSONObject x = a.optJSONObject(i), t = x == null ? null : x.optJSONObject("track"); String s = t == null || t.optBoolean("is_local") ? "" : t.optString("uri"); if (s.startsWith("spotify:track:") && !u.contains(s)) u.add(s); } }
+                if (u.isEmpty()) bad = "You have no liked songs yet"; else { Collections.shuffle(u, r); JSONArray l = new JSONArray(); for (String s : u) if (l.length() < 100) l.put(s); started = new ArrayList<>(u.subList(0, Math.min(100, u.size()))); JSONObject b = new JSONObject().put("uris", l); try { start(b); } catch (Http e) { if (e.code != 404) throw e; main.post(Car::wakeMusic); Thread.sleep(3000); start(b); } try { send("PUT", API + "player/shuffle?state=true", ""); } catch (Http e) { log(e); } }
+            } catch (Http e) { log(e); bad = e.code == 404 ? "Open Spotify on your phone once, then ask again" : e.code == 403 ? "Spotify doesn't allow that just now" : "Spotify didn't answer. Try again"; } catch (Exception e) { log(e); bad = "The car has no connection to Spotify"; }
+            final String problem = bad; main.post(() -> done.on(null, problem));
+        });
+    }
+    /** The same from anywhere in the app, with a sentence about what happened. */
+    static void liked(Context c, java.util.function.Consumer<String> said) { Spotify s = new Spotify(c.getApplicationContext()); if (!s.linked()) { said.accept("Spotify is not linked in the car."); s.close(); return; } s.liked((x, bad) -> { s.close(); said.accept(bad == null ? "Playing your liked songs" : bad + "."); }); }
     /** Starts playback on the phone, waking its Spotify when nothing was playing. */
     private void start(JSONObject b) throws Exception {
         try { send("PUT", API + "player/play", b.toString()); }
@@ -263,7 +286,7 @@ class Spotify {
     }
 
     /** One sign-in at a time: each one replaces the last. */
-    private synchronized String pass() throws Exception { if (access == null || SystemClock.elapsedRealtime() > expires) refresh(); return access; }
+    private String pass() throws Exception { synchronized (Spotify.class) { if (access == null || SystemClock.elapsedRealtime() > expires) refresh(); return access; } }
     private void refresh() throws Exception {
         JSONObject saved = new JSONObject(text(new FileInputStream(file)));
         HttpURLConnection c = open("POST", "https://accounts.spotify.com/api/token"); c.setDoOutput(true);

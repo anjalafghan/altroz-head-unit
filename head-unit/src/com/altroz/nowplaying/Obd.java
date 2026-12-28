@@ -29,8 +29,8 @@ class Obd {
 
     // ---- which adapter
     static String address() { return app == null ? null : Prefs.of(app).getString("obdAt", null); }
-    static void choose(String address, String called) { Prefs.of(app).edit().putString("obdAt", address).putString("obdName", called).apply(); name = called; misses = 0; Link l = link; if (l != null) l.close(); start(); wake(); }
-    static void forget() { Prefs.of(app).edit().remove("obdAt").remove("obdName").putBoolean("obdNo", true).apply(); name = ""; Link l = link; if (l != null) l.close(); }
+    static void choose(String address, String called) { Prefs.of(app).edit().putString("obdAt", address).putString("obdName", called).remove("obdLow").apply(); name = called; misses = 0; Link l = link; if (l != null) l.close(); start(); wake(); }
+    static void forget() { Prefs.of(app).edit().remove("obdAt").remove("obdName").remove("obdLow").putBoolean("obdNo", true).apply(); name = ""; Link l = link; if (l != null) l.close(); }
     /** An adapter that was paired on the unit's own Bluetooth page is taken up without asking. */
     private static String find() {
         String a = address(); if (a != null) { name = Prefs.of(app).getString("obdName", "Adapter"); return a; } if (SIM) { name = "Pretend adapter"; return "sim"; } BluetoothAdapter b = BluetoothAdapter.getDefaultAdapter(); if (b == null || Prefs.of(app).getBoolean("obdNo", false)) return null;
@@ -54,13 +54,16 @@ class Obd {
 
     /** One connection. Every question waits for its answer; if none comes in time the connection is dropped, as these adapters rarely recover by themselves. */
     private static class Link {
-        final InputStream in; final OutputStream out; private Closeable socket; volatile long until; boolean spoke; private final StringBuilder b = new StringBuilder();
+        InputStream in; OutputStream out; private Closeable socket; volatile long until; boolean spoke; private final StringBuilder b = new StringBuilder();
         Link(String a) throws IOException {
             if (a.equals("sim")) { Socket s = new Socket(); s.connect(new InetSocketAddress("10.0.2.2", 35000), 2000); s.setTcpNoDelay(true); socket = s; in = s.getInputStream(); out = s.getOutputStream(); return; }
-            BluetoothAdapter t = BluetoothAdapter.getDefaultAdapter(); if (t == null || !t.isEnabled()) throw new IOException("Bluetooth is off"); BluetoothDevice d = t.getRemoteDevice(a); if (t.isDiscovering()) t.cancelDiscovery(); BluetoothSocket s = null; IOException last = null;
+            BluetoothAdapter t = BluetoothAdapter.getDefaultAdapter(); if (t == null || !t.isEnabled()) throw new IOException("Bluetooth is off"); BluetoothDevice d = t.getRemoteDevice(a); if (t.isDiscovering()) t.cancelDiscovery(); BluetoothSocket s = null; IOException last = null; int kind = d.getType(); boolean low = kind == BluetoothDevice.DEVICE_TYPE_LE || Prefs.of(app).getBoolean("obdLow", false); if (low) { Low w = low(d); in = w.in; out = w.out; return; }
             for (int way = 0; way < 3 && s == null; way++) { BluetoothSocket k = null; try { k = way == 0 ? d.createRfcommSocketToServiceRecord(SERIAL) : way == 1 ? d.createInsecureRfcommSocketToServiceRecord(SERIAL) : (BluetoothSocket) d.getClass().getMethod("createRfcommSocket", int.class).invoke(d, 1); socket = k; k.connect(); s = k; } catch (IOException e) { last = e; if (k != null) k.close(); } catch (ReflectiveOperationException | RuntimeException e) { last = new IOException("" + e); } if (misses > 2) break; }
+            // Not reachable the ordinary way: a "4.0" adapter may only know the low-energy one.
+            if (s == null && kind != BluetoothDevice.DEVICE_TYPE_CLASSIC && misses < 4) try { Low w = low(d); in = w.in; out = w.out; Prefs.of(app).edit().putBoolean("obdLow", true).apply(); return; } catch (IOException e) { Log.i("NowPlaying", "obd: " + e.getMessage()); }
             if (s == null) throw last; in = s.getInputStream(); out = s.getOutputStream();
         }
+        private Low low(BluetoothDevice d) throws IOException { Log.i("NowPlaying", "obd: trying the low-energy way"); Low w = new Low(app, d); socket = w; return w; }
         void close() { Closeable s = socket; if (s != null) try { s.close(); } catch (IOException e) { } }
         String ask(String q, long wait) throws IOException {
             if (!Elm.allowed(q)) throw new IOException("not a question: " + q); until = SystemClock.elapsedRealtime() + wait; main.postDelayed(late, wait + 100); try { while (in.available() > 0) in.read(); out.write((q + "\r").getBytes("US-ASCII")); out.flush(); b.setLength(0); while (true) { int c = in.read(); if (c < 0) throw new IOException("the adapter hung up"); if (c == '>') break; if (c != 0 && b.length() < 4096) b.append((char) c); } spoke = true; return b.toString(); } finally { until = 0; main.removeCallbacks(late); }

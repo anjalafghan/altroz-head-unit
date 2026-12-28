@@ -72,7 +72,7 @@ class Drives {
             if (e.running() && e.seconds > 60) { float r = range(); if (r == r && r < 50) once("fuel", "Fuel for about " + Math.max(0, Math.round(r / 5) * 5) + " km", "Time to fill up"); }
         }
         float s = service(); if (s == s && s < 500 && e.metres > 1000) once("service", s <= 0 ? "Service is due" : "Service in " + Math.round(s / 10) * 10 + " km", "Book it when you can");
-        if (!queue.isEmpty() && now - saidAt > 9500 && Live.turn() == null && !Drive.quiet()) { saidAt = now; String[] q = queue.poll(); Drive.say(q[0], q[1], 8500); }
+        if (!queue.isEmpty() && now - saidAt > 9500 && Live.turn() == null) { saidAt = now; String[] q = queue.poll(); Drive.say(q[0], q[1], 8500); }
     }
     static boolean trouble() { return Obd.scanned && !Obd.faults.isEmpty() || e.hot(); }
 }

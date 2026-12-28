@@ -55,7 +55,7 @@ final class Elm {
     /** Packs values together so that each answer fits one short frame; one at a time for adapters or cars that cannot do that. */
     static List<String> pack(int[] pids, BitSet offered, boolean together) { List<String> l = new ArrayList<>(); StringBuilder s = new StringBuilder(); int size = 1; for (int p : pids) { if (!offered.get(p)) continue; int k = 1 + Elm.length(p); if (s.length() > 0 && (size + k > 7 || !together)) { l.add("01" + s); s.setLength(0); size = 1; } s.append(String.format(Locale.ROOT, "%02X", p)); size += k; } if (s.length() > 0) l.add("01" + s); return l; }
     /** Names these adapters usually have. */
-    static boolean likely(String n) { return n != null && n.toLowerCase(Locale.ROOT).matches(".*(obd|elm ?327|v-?link|vgate|icar|veepeak|viecar|konnwei|scantool).*"); }
+    static boolean likely(String n) { return n != null && n.toLowerCase(Locale.ROOT).matches(".*(obd|elm ?327|v-?link|vgate|icar|veepeak|viecar|konnwei|scantool|modaxe).*"); }
     /** Seconds until the next try: soon at first, then ever more rarely. */
     static int patience(int misses) { return misses < 3 ? 6 : misses < 6 ? 20 : misses < 10 ? 60 : 300; }
 }

@@ -20,7 +20,7 @@ class Sheet extends PullPage {
     }
     /** For a phone without the owner's Spotify there are no playlists here, and two wide buttons take the bottom. */
     private static final int[] FEW = {Screen.HOME, Browse.SETTINGS}, FEW_MARKS = {Bar.CAR, Bar.GEAR}; private static final String[] FEW_NAMES = {"Car home", "Settings"}; private static final float WIDE = (838 - 5 * 7) / 6f, FEW_W = (838 - 7) / 2f;
-    void open() { lane.open(84, 506); invalidate(); slideUp(); }
+    void open() { Hints.used(Hints.LIST); lane.open(84, 506); invalidate(); slideUp(); }
     private static boolean top(float x, float y) { return x > 926 && y < 62; }
     @Override int find(float x, float y) {
         if (y > 506 && x > Bar.SPEAK - 5) return Screen.VOICE; if (from.guest) { if (y > 506 && x > 90) return FEW[Math.min(1, (int) ((x - 90) / (FEW_W + 7)))]; return y > 506 ? CLOSE : 0; } if (top(x, y)) return Screen.HOME;

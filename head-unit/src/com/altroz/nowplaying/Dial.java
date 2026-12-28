@@ -44,7 +44,7 @@ class Dial extends View {
         p.setColor(-1); if (digits == null) { p.setTextSize(SIZE); c.drawText(number, mid, base, p); return; } float x = mid; for (int i = 0; i < number.length(); i++) x -= widths[number.charAt(i) - '0'] / 2;
         for (int i = 0; i < number.length(); i++) { int d = number.charAt(i) - '0'; Bitmap b = digits[d]; r.set(x - ROOM, base - 110 - ROOM, x - ROOM + b.getWidth() / scale, base - 110 - ROOM + b.getHeight() / scale); c.drawBitmap(b, null, r, p); x += widths[d]; }
     }
-    private void follow() { if (slide.level() == said) return; said = slide.level(); Volume.to(getContext(), said); show(said); moved.on(said); }
+    private void follow() { if (slide.level() == said) return; said = slide.level(); Hints.used(Hints.LOUD); Volume.to(getContext(), said); show(said); moved.on(said); }
     private void appear() { show(said); animate().cancel(); setAlpha(1); setVisibility(VISIBLE); }
     private void leave() { animate().alpha(0).setStartDelay(700).setDuration(180).withEndAction(() -> { if (!locked) setVisibility(INVISIBLE); }); }
     private void show(int level) { number = String.valueOf(level); said = level; invalidate(); }

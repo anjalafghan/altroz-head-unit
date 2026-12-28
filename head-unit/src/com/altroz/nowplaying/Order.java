@@ -9,7 +9,7 @@ import java.util.*;
  */
 class Order {
     /** What Spotify can be asked. The answer is null, or says what went wrong. */
-    interface Phone { /** Adds a song, or none, and then skips so many times. */ void push(String add, int skip, Covers.Found<String> done); /** Goes to one of the songs Spotify itself has lined up. */ void play(Spotify.Now now, int index, Covers.Found<String> done); }
+    interface Phone { /** Adds a song, or none, and then skips so many times. */ void push(String add, int skip, Covers.Found<String> done); /** Goes to one of the songs Spotify itself has lined up. */ void play(Spotify.Now now, int index, Covers.Found<String> done); /** Goes on from the first of these songs in one step, in the same playlist where possible. */ default void restart(Spotify.Now now, List<Spotify.Song> songs, Covers.Found<String> done) { done.on("not here"); } }
     /** Spotify's own list needs a moment to show what was handed over. */ static final long LAG = 12000; /** After arranging, wait a little: more may follow. */ static final long REST = 3000; static final long LATE = 20000, END = 1500, RETRY = 10000;
     /** How long the phone lets songs overlap. Its next song is settled that much earlier, and the answer has to get there first. */ long lead; long end() { return lead > 0 ? lead + 3500 : END; }
     private final Phone phone; private Spotify.Now last = new Spotify.Now(); /** As Spotify has it. */ private List<Spotify.Song> own = new ArrayList<>(); /** As the user wants it; null while that is the same. */ private List<Spotify.Song> plan;
@@ -119,6 +119,21 @@ class Order {
      */
     private boolean rejoins() { if (!sent.isEmpty() || plan == null || plan.isEmpty()) return false; int i = index(own, plan.get(0).uri); return i > 0 && alike(i, 0) && (plan.size() <= (listed() ? 12 : 3) || !listed() && i >= 2 && i <= 4); }
     /** Spotify can go straight to a song in a playlist or album. Shuffled, that would mix the rest anew. */ private boolean listed() { return !last.shuffle && last.context != null && (last.context.contains(":playlist:") || last.context.contains(":album:")); }
+    /** More than this many skips by itself is heard as songs flying past, so it never happens. */ private static final int FEW = 2;
+    /**
+     * The song is about to end by itself and the wanted one would not follow. Never skips through a row of songs: Spotify is told once where to go on, and
+     * where its queue already holds other songs of ours, those come first and the list here says so.
+     * True when the wanted song has been asked for now.
+     */
+    boolean turn(long now, Covers.Found<String> done) {
+        if (plan == null || plan.isEmpty() || busy > 0) { done.on(null); return false; } final Spotify.Song s = plan.get(0); returning = false;
+        if (rejoins()) {
+            if (!listed() && index(own, s.uri) < FEW) return jump(0, now, done); final List<Spotify.Song> want = new ArrayList<>(plan); boolean mixes = last.shuffle; odd = true; busy++;
+            phone.restart(last, want, bad -> { busy--; if (bad != null) { odd = false; retryAt = now + RETRY; done.on(bad); return; } if (mixes && !(mine.isEmpty() && placed.isEmpty())) mix(); else clear(); own = new ArrayList<>(want); done.on(null); }); return true;
+        }
+        int k = sent.indexOf(s.uri); if ((k >= 0 ? k : sent.size()) < FEW) return jump(0, now, done);
+        for (int i = sent.size() - 1; i >= 0; i--) { Spotify.Song o = find(sent.get(i)); if (o == null) continue; int j = index(plan, o.uri); if (j >= 0) plan.remove(j); plan.add(0, o); } done.on(null); return false;
+    }
     /** True when the next song needs a skip in the last second, so someone has to be there then. */
     boolean waits() { return plan != null && !plan.isEmpty() && (rejoins() || !sent.isEmpty() && !sent.get(0).equals(plan.get(0).uri)); }
     /** Previous was pressed. False when the phone's ordinary button is right; otherwise the song heard before is being asked for. */

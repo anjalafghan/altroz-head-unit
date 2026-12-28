@@ -1,6 +1,6 @@
 package com.altroz.nowplaying;
 
-import android.content.Context;
+import android.content.*;
 import android.graphics.Bitmap;
 import android.os.SystemClock;
 import android.view.*;
@@ -65,7 +65,7 @@ class Pages implements Browse.Art {
         if (id == Browse.LYRICS) { host.main(); return true; } if (id == Browse.UPNEXT) { host.upNext(); return true; } if (id == Browse.BACK) { back(); return true; }
         if (id >= Browse.MORE) { Spotify.Item i = now == null ? null : now.item(id); if (i != null) host.choose(song(i, now == album ? album.data.album : null)); return true; } if (id == Browse.VIEW) { library.flip(); return true; }
         if (id == Browse.SETTINGS) { size(); show(settings, now != settings); return true; }
-        if (id == SettingsPage.TAB || id == SettingsPage.TAB + 1) { settings.car = id > SettingsPage.TAB; settings.invalidate(); return true; } if (id >= SettingsPage.SWITCH && id <= SettingsPage.WORDS + 2) { setting(id); return true; }
+        if (id == SettingsPage.WHEEL) { c.startActivity(new Intent(c, Wheel.class)); return true; } if (id >= SettingsPage.TAB && id <= SettingsPage.TAB + 2) { settings.tab = id - SettingsPage.TAB; settings.invalidate(); return true; } if (id >= SettingsPage.INK && id <= SettingsPage.WORDS + 2 || id >= SettingsPage.SWITCH && id < SettingsPage.SWITCH + SettingsPage.KEYS.length) { setting(id); return true; }
         if (id < Browse.HOME || id < 1000 && id > 700) return false; if (!host.ready()) return true;
         if (id == Browse.HOME) { fillHome(); show(home, now != home); }
         else if (id == Browse.LIBRARY) { boolean here = now == library; if (library.items.isEmpty() || here) openTab(here ? library.tab : 0); show(library, !here); }
@@ -219,7 +219,10 @@ class Pages implements Browse.Art {
     private void size() { covers.size(n -> { if (n != null) { settings.stored = n; settings.invalidate(); } }); }
     private void setting(int id) {
         if (id == SettingsPage.WIPE) covers.clear(ok -> { shelf.forget(); keep.clear(); host.forget(); size(); say("Saved covers and lyrics cleared"); });
+        else if (id >= SettingsPage.SWITCH) toggle(SettingsPage.KEYS[id - SettingsPage.SWITCH]);
         else if (id >= SettingsPage.WORDS) { int n = id - SettingsPage.WORDS; if (Prefs.on(c, Prefs.LYRICS) != n > 0) Prefs.flip(c, Prefs.LYRICS); if (n > 0 && Prefs.on(c, Prefs.ABC) != (n == 2)) Prefs.flip(c, Prefs.ABC); host.lyrics(); } else if (id >= SettingsPage.RICH) { Prefs.num(c, Look.RICH, id - SettingsPage.RICH, true); host.recolour(); } else if (id >= SettingsPage.INK) { Prefs.num(c, Look.INK, id - SettingsPage.INK, true); host.recolour(); }
-        else if (id < SettingsPage.SWITCH + SettingsPage.KEYS.length) { String k = SettingsPage.KEYS[id - SettingsPage.SWITCH]; Prefs.flip(c, k); if (k.equals(Prefs.AHEAD)) { if (Prefs.on(c, k)) shelf.start(); else shelf.pause(); } if (k.equals(Prefs.NIGHT)) host.night(); if (k.equals(Prefs.LYRICS)) host.lyrics(); } settings.invalidate();
+        settings.invalidate();
+    }
+    private void toggle(String k) { { if (k.equals(Talk.KEY)) { Talk.flip(c); return; } Prefs.flip(c, k); if (k.equals(Prefs.TRIPS) && !Prefs.on(c, k)) Usual.forget(c); if (k.equals(Prefs.HINTS) && Prefs.on(c, k)) Hints.again(c); if (k.equals(Prefs.AHEAD)) { if (Prefs.on(c, k)) shelf.start(); else shelf.pause(); } if (k.equals(Prefs.NIGHT)) host.night(); if (k.equals(Prefs.LYRICS)) host.lyrics(); }
     }
 }

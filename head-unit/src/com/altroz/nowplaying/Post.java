@@ -32,10 +32,15 @@ class Post {
 
     /** /go with a link, and the position too when the phone has found it; /name gives back the place's address, for the phone to look up. */
     private String answer(String target, String body) throws IOException {
-        int i = target.indexOf('?'); String path = i < 0 ? target : target.substring(0, i), all = i < 0 ? "" : target.substring(i + 1); if (!path.equals("/go") && !path.equals("/name")) return "Altroz is listening. Send a place with the Share button in Google Maps.";
+        int i = target.indexOf('?'); String path = i < 0 ? target : target.substring(0, i), all = i < 0 ? "" : target.substring(i + 1); if (path.equals("/liked")) return liked(); if (!path.equals("/go") && !path.equals("/name")) return "Altroz is listening. Send a place with the Share button in Google Maps.";
         int u = all.startsWith("u=") ? 0 : all.indexOf("&u="); String link = Share.link(u < 0 ? body : Share.plain(all.substring(u + (u == 0 ? 2 : 3)))), rest = u < 0 ? all : all.substring(0, u); Double la = null, lo = null; for (String s : rest.split("&")) try { if (s.startsWith("lat=")) la = Double.valueOf(Share.plain(s.substring(4)).trim().replace(',', '.')); if (s.startsWith("lon=")) lo = Double.valueOf(Share.plain(s.substring(4)).trim().replace(',', '.')); } catch (NumberFormatException e) { }
         Share p = link.isEmpty() ? null : open(link); if (p == null) return link.isEmpty() ? "No link arrived." : "That link has no destination. Open the place itself, then Share."; if (path.equals("/name")) return p.where.isEmpty() ? p.name : p.name + ", " + p.where;
         Share s = p.with(la, lo); boolean named = !s.name.isEmpty(); if (!named) s.name = "Shared place"; h.post(() -> Guide.of(app).receive(s, named)); return s.lat != null ? "Sent to your Altroz: " + s.name : "Your Altroz is looking for " + s.name;
+    }
+    /** "Play my liked songs", asked of the phone's assistant. Answers with what happened, for it to say. */
+    private String liked() {
+        log("liked songs asked for"); String[] said = {null}; CountDownLatch l = new CountDownLatch(1); h.post(() -> Spotify.liked(app, x -> { said[0] = x; l.countDown(); }));
+        boolean in = false; try { in = l.await(25, TimeUnit.SECONDS); } catch (InterruptedException e) { } String r = in ? said[0] : "The car is still trying. Its internet is slow."; log(r); return r;
     }
     /** Follows the short link step by step, never leaving the maps sites, and stops as soon as a destination shows. */
     private static synchronized Share open(String link) throws IOException {
